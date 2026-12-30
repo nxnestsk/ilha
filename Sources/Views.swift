@@ -87,12 +87,21 @@ struct Island: View {
     static let gap: CGFloat = 6
     /// O histórico precisa de um cartão maior do que os outros separadores.
     static func cardSize(_ tab: Tab) -> CGSize {
-        tab == .history ? CGSize(width: 740, height: 500) : CGSize(width: 500, height: tab == .focus || tab == .music ? 196 : 164)
+        switch tab {
+        case .history: return CGSize(width: 740, height: 500)
+        case .windows: return CGSize(width: 600, height: 196)
+        case .focus, .music: return CGSize(width: 500, height: 196)
+        default: return CGSize(width: 500, height: 164)
+        }
     }
 
     var body: some View {
         VStack(spacing: Self.gap) {
-            if model.expanded {
+            if model.snapping {
+                NotchShape().fill(Color.black)
+                    .frame(width: model.notch.width + 14, height: model.notch.height)
+                SnapPicker(target: model.snapTarget).background(glass)
+            } else if model.expanded {
                 // O notch fica preto e o cartão de vidro flutua por baixo.
                 NotchShape().fill(Color.black)
                     .frame(width: model.notch.width + 14, height: model.notch.height)
@@ -127,7 +136,7 @@ struct Island: View {
                 shape.fill(Color.black.opacity(0.3))
             }
             // Garante contraste do texto, mesmo sobre janelas claras.
-            shape.fill(Color.black.opacity(model.tab == .history ? 0.72 : 0.5))
+            shape.fill(Color.black.opacity(model.tab == .history || model.snapping ? 0.72 : 0.5))
             if let art = model.artwork {
                 Color.clear
                     .overlay(Image(nsImage: art).resizable().scaledToFill().blur(radius: 50).saturation(1.6).opacity(0.25))
@@ -299,45 +308,72 @@ struct Island: View {
     }
 
     var files: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 10) {
+            shelf
+            airDropZone
+        }
+    }
+
+    private func dropBackground(_ targeted: Bool) -> some View {
+        RoundedRectangle(cornerRadius: Style.corner)
+            .fill(targeted ? Style.accent.opacity(0.22) : Color.white.opacity(0.06))
+            .overlay(RoundedRectangle(cornerRadius: Style.corner).strokeBorder(Style.accent, lineWidth: targeted ? 2 : 0))
+    }
+
+    var shelf: some View {
+        VStack(spacing: 4) {
             if model.files.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "arrow.down.doc").font(.system(size: 20))
-                    Text("Arrasta ficheiros para aqui").font(.system(size: 12))
-                }
-                .foregroundColor(Style.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: Style.corner).fill(Color.white.opacity(0.06)))
+                Image(systemName: "tray.and.arrow.down").font(.system(size: 20))
+                Text("Guardar na prateleira").font(.system(size: 12))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(model.files, id: \.self) { url in
                             VStack(spacing: 4) {
-                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 40, height: 40)
-                                Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(1).frame(width: 72)
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 36, height: 36)
+                                Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(1).frame(width: 66)
                             }
                             .help(url.lastPathComponent)
                             .onDrag { NSItemProvider(object: url as NSURL) }
                             .contextMenu {
                                 Button("Abrir") { NSWorkspace.shared.open(url) }
+                                Button("Enviar por AirDrop") { model.airDrop([url]) }
                                 Button("Tirar da lista") { model.files.removeAll { $0 == url } }
                             }
                         }
                     }
+                    .padding(.horizontal, 8)
                 }
-                HStack(spacing: 8) {
-                    pill("AirDrop") { model.airDrop() }
-                    pill("Limpar lista") { model.files = [] }
-                }
+                pill("Limpar lista") { model.files = [] }
             }
         }
+        .foregroundColor(model.files.isEmpty ? Style.secondary : .white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(dropBackground(model.overShelf))
         .contentShape(Rectangle())
-        .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-            for p in providers {
-                _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { DispatchQueue.main.async { model.add(url) } }
-                }
+        .onDrop(of: [UTType.fileURL], isTargeted: Binding(get: { model.overShelf }, set: { model.overShelf = $0 })) { providers in
+            model.urls(from: providers) { $0.forEach(model.add) }
+            return true
+        }
+    }
+
+    /// Largar aqui envia logo; um clique envia o que está na prateleira.
+    var airDropZone: some View {
+        Button { model.airDrop(model.files) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(Style.accent)
+                Text("AirDrop").font(.system(size: 12, weight: .semibold))
             }
+            .frame(width: 110)
+            .frame(maxHeight: .infinity)
+            .background(dropBackground(model.overAirDrop))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Larga ficheiros para enviar por AirDrop")
+        .onDrop(of: [UTType.fileURL], isTargeted: Binding(get: { model.overAirDrop }, set: { model.overAirDrop = $0 })) { providers in
+            model.urls(from: providers) { model.airDrop($0) }
             return true
         }
     }

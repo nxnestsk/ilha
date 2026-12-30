@@ -11,59 +11,6 @@ struct Event: Identifiable {
     let allDay: Bool
 }
 
-enum Zone: String, CaseIterable {
-    case left = "Esquerda", right = "Direita", full = "Ecrã todo", topLeft = "Canto sup. esq.",
-         topRight = "Canto sup. dir.", bottomLeft = "Canto inf. esq.", bottomRight = "Canto inf. dir.", center = "Centro"
-
-    var icon: String {
-        switch self {
-        case .left: return "rectangle.lefthalf.filled"
-        case .right: return "rectangle.righthalf.filled"
-        case .full: return "rectangle.fill"
-        case .topLeft: return "rectangle.inset.topleft.filled"
-        case .topRight: return "rectangle.inset.topright.filled"
-        case .bottomLeft: return "rectangle.inset.bottomleft.filled"
-        case .bottomRight: return "rectangle.inset.bottomright.filled"
-        case .center: return "rectangle.center.inset.filled"
-        }
-    }
-
-    /// Fração da área visível, com origem no canto superior esquerdo.
-    var rect: CGRect {
-        switch self {
-        case .left: return CGRect(x: 0, y: 0, width: 0.5, height: 1)
-        case .right: return CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
-        case .full: return CGRect(x: 0, y: 0, width: 1, height: 1)
-        case .topLeft: return CGRect(x: 0, y: 0, width: 0.5, height: 0.5)
-        case .topRight: return CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)
-        case .bottomLeft: return CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5)
-        case .bottomRight: return CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)
-        case .center: return CGRect(x: 0.15, y: 0.1, width: 0.7, height: 0.8)
-        }
-    }
-}
-
-/// Move a janela ativa de outra app. Precisa da permissão de Acessibilidade, dada pelo utilizador.
-func snap(_ zone: Zone) -> String? {
-    let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    guard AXIsProcessTrustedWithOptions(prompt) else {
-        return "Autoriza a Ilha em Privacidade e Segurança → Acessibilidade."
-    }
-    guard let app = NSWorkspace.shared.frontmostApplication else { return "Não há janela ativa." }
-    var value: CFTypeRef?
-    AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedWindowAttribute as CFString, &value)
-    guard let value, let screen = NSScreen.main else { return "Não há janela ativa." }
-    let window = value as! AXUIElement
-    let v = screen.visibleFrame, r = zone.rect
-    var origin = CGPoint(x: v.minX + r.minX * v.width, y: NSScreen.screens[0].frame.maxY - v.maxY + r.minY * v.height)
-    var size = CGSize(width: r.width * v.width, height: r.height * v.height)
-    guard let position = AXValueCreate(.cgPoint, &origin), let dimensions = AXValueCreate(.cgSize, &size) else { return nil }
-    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
-    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
-    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
-    return nil
-}
-
 // MARK: manter acordado
 
 extension Model {
@@ -180,20 +127,22 @@ extension Island {
 
     var windows: some View {
         VStack(spacing: 8) {
-            ForEach([Array(Zone.allCases.prefix(4)), Array(Zone.allCases.suffix(4))], id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { zone in
-                        Button { model.windowError = snap(zone) } label: {
-                            Image(systemName: zone.icon).font(.system(size: 18)).frame(maxWidth: .infinity).frame(height: 34)
-                        }
-                        .buttonStyle(SoftButton(filled: true))
-                        .help(zone.rawValue)
-                        .accessibilityLabel(zone.rawValue)
-                    }
+            SnapPicker(target: nil) { target in
+                guard accessibilityAllowed(prompt: true) else {
+                    model.windowError = "Autoriza a Ilha em Privacidade e Segurança → Acessibilidade."
+                    return
                 }
+                guard let window = focusedWindow(), let screen = NSScreen.main else { model.windowError = "Não há janela ativa."; return }
+                model.windowError = nil
+                place(window, target.rect, on: screen)
             }
             if let error = model.windowError {
                 Text(error).font(.system(size: 10)).foregroundColor(.orange)
+            } else if accessibilityAllowed() {
+                Text("Arrasta uma janela até ao notch, ou carrega numa zona. Esc cancela.")
+                    .font(.system(size: 10)).foregroundColor(Style.secondary)
+            } else {
+                pill("Ativar arrastar para o notch") { _ = accessibilityAllowed(prompt: true) }
             }
         }
     }

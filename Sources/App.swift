@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var holdUntil = Date.distantPast
     var target = NSRect.zero
     var lastTab = Tab.music
+    let snapper = SnapController()
     var bluetooth: BluetoothWatcher?
     var eyeTimer: Timer?
     let eyeItem = NSMenuItem(title: "Pausa para os olhos (20 min)", action: #selector(toggleEyes), keyEquivalent: "")
@@ -138,6 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if lastTab == .history { holdUntil = Date().addingTimeInterval(2) }
             lastTab = model.tab
         }
+        // Arrastar uma janela até ao notch tem prioridade sobre o resto.
+        if snapper.update(model: model, screen: screen) {
+            model.expanded = false
+            layout()
+            return
+        }
         let mouse = NSEvent.mouseLocation
         let inside = target.insetBy(dx: -2, dy: -2).contains(mouse)
         let dragging = NSEvent.pressedMouseButtons != 0
@@ -157,7 +164,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea {
             model.notch = CGSize(width: s.frame.width - left.width - right.width, height: s.safeAreaInsets.top)
         }
-        let size = model.expanded
+        let size = model.snapping
+            ? CGSize(width: SnapMetrics.card.width, height: model.notch.height + Island.gap + SnapMetrics.card.height)
+            : model.expanded
             ? CGSize(width: Island.cardSize(model.tab).width,
                      height: model.notch.height + Island.gap + Island.cardSize(model.tab).height)
             : CGSize(width: max(model.notch.width + 14 + (model.active ? 88 : 0), model.notice != nil ? 340 : 0), height: model.notch.height + (model.notice != nil ? Island.gap + 30 : 0))
@@ -250,6 +259,21 @@ func snapshot(_ folder: String) {
     }
 }
 
+func snapSnapshot(_ path: String) {
+    _ = NSApplication.shared
+    let model = Model()
+    model.snapping = true
+    model.snapTarget = SnapTarget(layout: 2, zone: 0)
+    let view = NSHostingView(rootView: Island(model: model))
+    view.frame = NSRect(x: 0, y: 0, width: SnapMetrics.card.width, height: model.notch.height + Island.gap + SnapMetrics.card.height)
+    let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = view
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+    view.cacheDisplay(in: view.bounds, to: rep)
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+}
+
 @main
 struct Main {
     static func main() {
@@ -271,6 +295,8 @@ struct Main {
             try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1]))
             return
         }
+        if args.contains("--test-snap") { exit(testSnap() ? 0 : 1) }
+        if let i = args.firstIndex(of: "--snap-snapshot"), args.count > i + 1 { snapSnapshot(args[i + 1]); return }
         if args.contains("--test-session") { exit(testSession() ? 0 : 1) }
         if args.contains("--test-autonext") { exit(testAlbumWatch() ? 0 : 1) }
         if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 { snapshot(args[i + 1]); return }

@@ -39,6 +39,8 @@ final class Model: ObservableObject {
     @Published var events: [Event] = []
     @Published var weather: String?
     @Published var windowError: String?
+    @Published var snapping = false
+    @Published var snapTarget: SnapTarget?
     var assertion: IOPMAssertionID = 0
     let store = EKEventStore()
     let focus = Focus()
@@ -52,6 +54,8 @@ final class Model: ObservableObject {
     private var volumeChanged = Date.distantPast
     private var volumeSending = false
     @Published var files: [URL] = []
+    @Published var overShelf = false
+    @Published var overAirDrop = false
     @Published var remaining = 0
     @Published var total = 0
     @Published var battery: Int?
@@ -213,8 +217,27 @@ final class Model: ObservableObject {
 
     func add(_ url: URL) { if !files.contains(url) { files.append(url) } }
 
-    func airDrop() {
-        NSSharingService(named: .sendViaAirDrop)?.perform(withItems: files)
+    /// Abre a janela de AirDrop do macOS; és tu que escolhes o destinatário.
+    func airDrop(_ urls: [URL]) {
+        guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop) else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        service.perform(withItems: urls)
+    }
+
+    /// Junta os endereços de tudo o que foi largado.
+    func urls(from providers: [NSItemProvider], done: @escaping ([URL]) -> Void) {
+        let group = DispatchGroup()
+        var found: [URL] = []
+        for p in providers {
+            group.enter()
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                DispatchQueue.main.async {
+                    if let url, url.isFileURL { found.append(url) }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue: .main) { done(found) }
     }
 }
 

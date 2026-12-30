@@ -40,9 +40,9 @@ Horas de foco por dia e por mês, meta semanal, calendário com as capas de cada
 ## Resto das funcionalidades
 
 - Música do Spotify ou da app Música, com capa, controlos e volume do leitor
-- Prateleira de ficheiros com AirDrop
+- Prateleira de ficheiros e zona de **AirDrop**: larga lá os ficheiros para os enviar logo
 - Temporizador, calendário e meteorologia
-- Arrumar janelas em zonas
+- Dividir o ecrã: arrasta uma janela até ao notch, escolhe a zona (metades, terços, 2/3 + 1/3, quartos ou ecrã todo) e larga. **Esc** cancela
 - Manter o Mac acordado, pausa para os olhos e aviso de ligações Bluetooth
 - Oito cores de destaque
 
@@ -103,7 +103,8 @@ Sources/Session.swift    blocos de foco e pausas
 Sources/FocusLog.swift   tempo de foco por dia
 Sources/HotKey.swift     atalho de teclado
 Sources/History.swift    histórico e calendário
-Sources/Extras.swift     janelas, calendário, meteorologia e Bluetooth
+Sources/Extras.swift     calendário, meteorologia e Bluetooth
+Sources/Snap.swift       divisão do ecrã por arrastamento
 Sources/Theme.swift      cores
 build.sh                 compila e cria Ilha.app
 ```
@@ -115,6 +116,7 @@ Feita com **Swift**, **SwiftUI** e **AppKit**, mais EventKit, IOBluetooth e Appl
 ```bash
 ./Ilha.app/Contents/MacOS/Ilha --test-autonext
 ./Ilha.app/Contents/MacOS/Ilha --test-session
+./Ilha.app/Contents/MacOS/Ilha --test-snap
 ```
 
 - Há testes automáticos para a deteção do fim do álbum e a contagem das sessões, ambos com dados simulados.
