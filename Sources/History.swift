@@ -387,26 +387,33 @@ struct HistoryView: View {
     }
 }
 
-/// Desenha o histórico com dados inventados, sem gravar nada.
-func historySnapshot(_ path: String) {
-    _ = NSApplication.shared
-    let colors: [(NSColor, NSColor)] = [(.systemPink, .systemIndigo), (.systemTeal, .systemBlue), (.systemOrange, .systemRed),
-                                        (.systemGreen, .systemTeal), (.systemPurple, .systemPink)]
-    let covers = colors.enumerated().map { n, pair -> String in
+/// Histórico e horas de foco inventados, só em memória: nada é gravado.
+func demoHistory() {
+    // Capas inventadas em tons discretos.
+    func tone(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
+    let tones = [tone(0.36, 0.42, 0.48), tone(0.55, 0.50, 0.43), tone(0.40, 0.46, 0.41), tone(0.48, 0.41, 0.43), tone(0.32, 0.32, 0.35)]
+    var covers = tones.enumerated().map { n, color -> String in
         let image = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { rect in
-            NSGradient(colors: [pair.0, pair.1])?.draw(in: rect, angle: CGFloat(n * 50))
-            NSColor.white.withAlphaComponent(0.8).setFill()
+            color.setFill()
+            rect.fill()
+            NSColor.white.withAlphaComponent(0.35).setFill()
             NSBezierPath(ovalIn: NSRect(x: 40 + n * 12, y: 50, width: 90, height: 90)).fill()
             return true
         }
-        let url = URL(fileURLWithPath: path + ".\(n).png")
+        // Ficheiros temporários, fora da pasta do projeto.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ilha-capa-\(n).png")
         try! NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: url)
         return url.absoluteString
+    }
+    var titles = (1...5).map { "Álbum de exemplo \($0)" }
+    if let cover = demoSong.cover {
+        covers[0] = URL(fileURLWithPath: cover).absoluteString
+        titles[0] = demoSong.title
     }
     let history = History.shared   // só em memória: nada é gravado
     let plays = [(0, 0), (0, 1), (1, 0), (2, 2), (4, 3), (5, 0), (8, 4), (9, 1), (12, 2), (17, 0), (21, 3)]
     history.entries = plays.map { days, n in
-        Listen(albumID: "\(n)", title: "Álbum de exemplo \(n + 1)", cover: covers[n], mood: n % 2 == 0 ? "Trabalhar" : "Estudar",
+        Listen(albumID: "\(n)", title: titles[n], cover: covers[n], mood: n % 2 == 0 ? "Trabalhar" : "Estudar",
                date: Date().addingTimeInterval(Double(-days * 86400)))
     }
     // Horas de foco inventadas, só em memória.
@@ -415,9 +422,18 @@ func historySnapshot(_ path: String) {
         let date = Date().addingTimeInterval(Double(-days * 86400))
         FocusLog.shared.days[FocusLog.key(date)] = ["Trabalhar": Double(minutes * 60)]
     }
+}
+
+/// Desenha o histórico com dados inventados, sem gravar nada.
+func historySnapshot(_ path: String) {
+    _ = NSApplication.shared
+    demoHistory()
     let model = Model()
     model.expanded = true
     model.tab = .history
+    if demoSong.cover != nil {
+        model.artwork = sampleArtwork()
+    }
     let size = Island.cardSize(.history)
     let view = NSHostingView(rootView: Island(model: model))
     view.frame = NSRect(x: 0, y: 0, width: size.width, height: model.notch.height + Island.gap + size.height)

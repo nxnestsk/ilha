@@ -10,6 +10,10 @@ O notch do Mac transformado num pequeno centro de atividades, com um modo **Foco
 
 <img src="assets/musica.png" alt="Separador da música" width="500">
 
+Ao expandir, a capa ocupa o ecrã todo:
+
+<img src="assets/ecra-inteiro.png" alt="Capa do álbum em ecrã inteiro, com os controlos" width="740">
+
 ## Porque existe
 
 Começou como uma alternativa pessoal a apps de notch como a Sapphire: algo que eu pudesse usar e mudar à minha vontade, sem pagar e a perceber o que faz. A inspiração é a ideia; o código e o desenho são próprios.
@@ -21,7 +25,7 @@ Depois ganhou uma função que queria mesmo: quando me sento a **trabalhar ou es
 <img src="assets/foco.png" alt="Lista de álbuns no Foco" width="500">
 
 - Blocos de **25 + 5** ou **50 + 10** minutos, ou sem limite: a música pára na pausa e volta sozinha. **Terminar** acaba a sessão.
-- Atalho **⌃⌥⌘F** para começar com um álbum ao acaso, ou para terminar.
+- Atalho **⌃⌥F** para começar com um álbum ao acaso, ou para terminar.
 - Duas listas, **Trabalhar** e **Estudar**, com os álbuns que tu escolhes.
 - Junta um álbum copiando o link no Spotify e carregando em **Colar álbum**.
 - Escolhe pela capa ou carrega em **Sortear**.

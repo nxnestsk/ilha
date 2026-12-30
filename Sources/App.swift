@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var target = NSRect.zero
     var lastTab = Tab.music
     let snapper = SnapController()
+    private var demoWindow: NSWindow?
     lazy var widget = WidgetController(model: model)
     lazy var fullCover = FullCoverController(model: model)
     let widgetItem = NSMenuItem(title: "Widget na secretária", action: #selector(toggleWidget), keyEquivalent: "")
@@ -111,11 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         model.readBattery()
         let demo = CommandLine.arguments.contains("--demo")
-        if demo {
-            model.expanded = true
-            model.track = Track(player: "Spotify", title: "Canção de exemplo", artist: "Artista de exemplo", playing: true)
-            model.artwork = sampleArtwork()
-        }
+        if demo { showDemo() }
         layout()
         panel.orderFrontRegardless()
         if demo { return }
@@ -130,6 +127,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in self?.update() }
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func showDemo() {
+        let args = CommandLine.arguments
+        let name = args.firstIndex(of: "--demo").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+        model.frozen = true
+        model.tab = Tab.allCases.first { "\($0)" == name } ?? .music
+        model.expanded = true
+        model.track = Track(player: "Spotify", title: demoSong.title, artist: demoSong.artist, playing: true)
+        model.artwork = sampleArtwork()
+        model.setPosition(80, duration: 200)
+        model.focus.albums["Trabalhar"] = demoAlbums()
+        if model.tab == .history { demoHistory() }
+
+        let backdrop = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        backdrop.level = .floating
+        backdrop.backgroundColor = NSColor(white: 0.16, alpha: 1)
+        backdrop.orderFrontRegardless()
+        demoWindow = backdrop
+        // Fecha-se sozinho, para o fundo não ficar no ecrã.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 40) { NSApp.terminate(nil) }
     }
 
     // Clique no ícone da Dock: abre a ilha durante uns segundos.
@@ -252,11 +270,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
+/// Canção usada nas capturas: `--song "Título" "Artista" capa.jpg`; sem isso, é inventada.
+let demoSong: (title: String, artist: String, cover: String?) = {
+    let args = CommandLine.arguments
+    guard let i = args.firstIndex(of: "--song"), args.count > i + 3 else { return ("Canção de exemplo", "Artista de exemplo", nil) }
+    return (args[i + 1], args[i + 2], args[i + 3])
+}()
+
 func sampleArtwork() -> NSImage {
-    NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
-        NSGradient(colors: [.systemPink, .systemIndigo])?.draw(in: rect, angle: 45)
+    if let path = demoSong.cover, let image = NSImage(contentsOfFile: path) { return image }
+    return NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+        NSGradient(colors: [NSColor(white: 0.45, alpha: 1), NSColor(white: 0.25, alpha: 1)])?.draw(in: rect, angle: 45)
         return true
     }
+}
+
+func demoAlbums() -> [Album] {
+    var albums = (1...4).map { Album(id: "\($0)", title: "Exemplo \($0)", cover: "", played: $0 == 1) }
+    if let cover = demoSong.cover {
+        albums[0] = Album(id: "1", title: demoSong.title, cover: URL(fileURLWithPath: cover).absoluteString, played: true)
+    }
+    return albums
 }
 
 /// Desenha os três separadores em PNG, com dados de exemplo, sem tocar em nada.
@@ -265,9 +299,9 @@ func snapshot(_ folder: String) {
     let model = Model()
     model.expanded = true
     model.readBattery()
-    model.track = Track(player: "Spotify", title: "Canção de exemplo", artist: "Artista de exemplo", playing: true)
+    model.track = Track(player: "Spotify", title: demoSong.title, artist: demoSong.artist, playing: true)
     model.artwork = sampleArtwork()
-    model.focus.albums["Trabalhar"] = (1...4).map { Album(id: "\($0)", title: "Exemplo \($0)", cover: "", played: $0 == 1) }
+    model.focus.albums["Trabalhar"] = demoAlbums()
     for tab in Tab.allCases {
         model.tab = tab
         let view = NSHostingView(rootView: Island(model: model))

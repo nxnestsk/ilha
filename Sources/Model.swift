@@ -75,6 +75,7 @@ final class Model: ObservableObject {
     private var endDate: Date?
     private let queue = DispatchQueue(label: "ilha.music")
     private var polling = false
+    var frozen = false   // modo --demo
 
     var active: Bool { track?.playing == true || remaining > 0 || focus.remaining > 0 }
     var progress: Double { total > 0 ? Double(remaining) / Double(total) : 0 }
@@ -140,7 +141,7 @@ final class Model: ObservableObject {
     }
 
     func readMusic() {
-        guard !polling else { return }
+        guard !polling, !frozen else { return }
         let open = openPlayers()
         polling = true
         queue.async {

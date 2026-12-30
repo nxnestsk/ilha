@@ -297,7 +297,7 @@ struct FocusView: View {
                 Spacer()
                 button("Terminar") { focus.endSession() }
             } else {
-                Text("Foco + pausa · ⌃⌥⌘F").font(.system(size: 11)).foregroundColor(Style.secondary)
+                Text("Foco + pausa · ⌃⌥F").font(.system(size: 11)).foregroundColor(Style.secondary)
                 Spacer()
                 ForEach([25, 50, 0], id: \.self) { m in
                     Button { focus.minutes = m } label: {

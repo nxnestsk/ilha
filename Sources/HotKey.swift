@@ -1,6 +1,6 @@
 import Carbon.HIToolbox
 
-/// Atalho global ⌃⌥⌘F. Usa a API de atalhos do sistema, que não precisa de permissões nem lê o teclado.
+/// Atalho global ⌃⌥F. Usa a API de atalhos do sistema, que não precisa de permissões nem lê o teclado.
 enum HotKey {
     private static var action: (() -> Void)?
     private static var reference: EventHotKeyRef?
@@ -14,7 +14,7 @@ enum HotKey {
             return noErr
         }, 1, &spec, nil, nil)
         let id = EventHotKeyID(signature: OSType(0x494C4841), id: 1)
-        return RegisterEventHotKey(UInt32(kVK_ANSI_F), UInt32(controlKey | optionKey | cmdKey), id,
+        return RegisterEventHotKey(UInt32(kVK_ANSI_F), UInt32(controlKey | optionKey), id,
                                    GetApplicationEventTarget(), 0, &reference) == noErr
     }
 }

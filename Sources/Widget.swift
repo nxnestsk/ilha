@@ -124,7 +124,7 @@ final class WidgetController {
 func widgetSnapshot(_ path: String) {
     _ = NSApplication.shared
     let model = Model()
-    model.track = Track(player: "Spotify", title: "Canção de exemplo", artist: "Artista de exemplo", playing: true)
+    model.track = Track(player: "Spotify", title: demoSong.title, artist: demoSong.artist, playing: true)
     model.artwork = sampleArtwork()
     model.setPosition(80, duration: 200)
     let view = NSHostingView(rootView: WidgetView(model: model))
@@ -140,7 +140,7 @@ func widgetSnapshot(_ path: String) {
 func coverSnapshot(_ path: String) {
     _ = NSApplication.shared
     let model = Model()
-    model.track = Track(player: "Spotify", title: "Canção de exemplo", artist: "Artista de exemplo", playing: true)
+    model.track = Track(player: "Spotify", title: demoSong.title, artist: demoSong.artist, playing: true)
     model.artwork = sampleArtwork()
     model.setPosition(80, duration: 200)
     let view = NSHostingView(rootView: FullCoverView(model: model) {})
