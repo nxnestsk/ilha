@@ -58,6 +58,8 @@ struct SoftButton: ButtonStyle {
                 .background(Capsule().fill(Color.white.opacity(selected ? 0.16 : hover.on ? 0.10 : filled ? 0.08 : 0)))
                 .contentShape(Capsule())
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.15), value: hover.on)
                 .onHover { hover.on = $0 }
         }
     }
@@ -83,6 +85,7 @@ struct Blur: NSViewRepresentable {
 struct Island: View {
     @ObservedObject var model: Model
     @ObservedObject var theme = Theme.shared
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     static let gap: CGFloat = 6
     /// O histórico precisa de um cartão maior do que os outros separadores.
@@ -90,7 +93,8 @@ struct Island: View {
         switch tab {
         case .history: return CGSize(width: 740, height: 500)
         case .windows: return CGSize(width: 600, height: 196)
-        case .focus, .music: return CGSize(width: 500, height: 196)
+        case .focus: return CGSize(width: 500, height: 196)
+        case .music: return CGSize(width: 540, height: 262)
         default: return CGSize(width: 500, height: 164)
         }
     }
@@ -119,11 +123,16 @@ struct Island: View {
                 }
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.expanded)
+        .animation(motion, value: model.expanded)
+        .animation(motion, value: model.snapping)
+        .animation(motion, value: model.notice?.id)
+        .animation(motion, value: model.artwork)
         .foregroundColor(.white)
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
+
+    var motion: Animation? { reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82) }
 
     /// Vidro translúcido, um toque da cor da capa e um rebordo de luz.
     var glass: some View {
@@ -139,7 +148,7 @@ struct Island: View {
             shape.fill(Color.black.opacity(model.tab == .history || model.snapping ? 0.72 : 0.5))
             if let art = model.artwork {
                 Color.clear
-                    .overlay(Image(nsImage: art).resizable().scaledToFill().blur(radius: 50).saturation(1.6).opacity(0.25))
+                    .overlay(Image(nsImage: art).resizable().scaledToFill().blur(radius: 50).saturation(1.6).opacity(model.tab == .music && !model.snapping ? 0.6 : 0.25))
                     .clipShape(shape)
             }
             shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08), .white.opacity(0.22)],
@@ -184,8 +193,9 @@ struct Island: View {
     var open: some View {
         VStack(spacing: 10) {
             header
-            Group {
-                switch model.tab {
+            ZStack {
+                Group {
+                    switch model.tab {
                 case .music: music
                 case .focus: FocusView(focus: model.focus)
                 case .files: files
@@ -193,9 +203,13 @@ struct Island: View {
                 case .calendar: calendar
                 case .windows: windows
                 case .history: HistoryView(history: .shared)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(model.tab)
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(motion, value: model.tab)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -209,6 +223,8 @@ struct Island: View {
                 ForEach(Tab.allCases, id: \.self) { t in
                     Button { model.tab = t } label: {
                         Image(systemName: t.icon)
+                            .scaleEffect(model.tab == t && !reduceMotion ? 1.15 : 1)
+                            .animation(motion, value: model.tab)
                             .foregroundColor(model.tab == t ? Style.accent : Style.secondary)
                             .frame(width: 27, height: 22)
                     }
@@ -274,31 +290,43 @@ struct Island: View {
 
     @ViewBuilder var music: some View {
         if let t = model.track {
-            VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button { model.openPlayer() } label: { cover(size: 56, corner: Style.corner) }
-                    .buttonStyle(.plain)
-                    .help("Abrir \(t.player == "Music" ? "Música" : t.player)")
-                    .accessibilityLabel("Abrir a app de música")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    Text(t.artist).font(.system(size: 12)).foregroundColor(Style.secondary).lineLimit(1)
+            HStack(spacing: 18) {
+                Button { model.openPlayer() } label: {
+                    ZStack {
+                        cover(size: 180, corner: 18)
+                            .id(model.artwork.map(ObjectIdentifier.init)).transition(.opacity)
+                    }
+                    .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: 4) {
-                    control("backward.fill", "Anterior", size: 32, "previous track")
-                    control(t.playing ? "pause.fill" : "play.fill", t.playing ? "Pausar" : "Tocar", size: 44, filled: true, "playpause")
-                    control("forward.fill", "Seguinte", size: 32, "next track")
+                .buttonStyle(.plain)
+                .help("Abrir \(t.player == "Music" ? "Música" : t.player)")
+                .accessibilityLabel("Abrir a app de música")
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(t.title).font(.system(size: 18, weight: .bold)).lineLimit(2)
+                        Text(t.artist).font(.system(size: 13)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
+                    }
+                    TrackBar(model: model, width: 300)
+                    HStack {
+                        PlayerButtons(model: model, size: 22)
+                        Spacer()
+                        Button { NotificationCenter.default.post(name: .showCover, object: nil) } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 13, weight: .semibold))
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(SoftButton(filled: true))
+                        .help("Capa em ecrã inteiro").accessibilityLabel("Capa em ecrã inteiro")
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "speaker.fill")
+                        Slider(value: Binding(get: { model.volume }, set: { model.setVolume($0) }), in: 0...100)
+                            .controlSize(.small).tint(Style.accent)
+                            .accessibilityLabel("Volume do \(t.player == "Music" ? "Música" : t.player)")
+                        Image(systemName: "speaker.wave.3.fill")
+                    }
+                    .font(.system(size: 11)).foregroundColor(Style.secondary)
                 }
-            }
-            HStack(spacing: 8) {
-                Image(systemName: "speaker.fill")
-                Slider(value: Binding(get: { model.volume }, set: { model.setVolume($0) }), in: 0...100)
-                    .controlSize(.small).tint(Style.accent)
-                    .accessibilityLabel("Volume do \(t.player == "Music" ? "Música" : t.player)")
-                Image(systemName: "speaker.wave.3.fill")
-            }
-            .font(.system(size: 11)).foregroundColor(Style.secondary)
+                .frame(width: 300)
             }
         } else if let error = model.musicError {
             message("lock.fill", "Falta uma permissão", error)

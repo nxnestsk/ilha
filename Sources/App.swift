@@ -52,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var target = NSRect.zero
     var lastTab = Tab.music
     let snapper = SnapController()
+    lazy var widget = WidgetController(model: model)
+    lazy var fullCover = FullCoverController(model: model)
+    let widgetItem = NSMenuItem(title: "Widget na secretária", action: #selector(toggleWidget), keyEquivalent: "")
     var bluetooth: BluetoothWatcher?
     var eyeTimer: Timer?
     let eyeItem = NSMenuItem(title: "Pausa para os olhos (20 min)", action: #selector(toggleEyes), keyEquivalent: "")
@@ -75,6 +78,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = menuBarIcon()
         let menu = NSMenu()
         menu.delegate = self
+        widgetItem.target = self
+        widgetItem.state = WidgetController.enabled ? .on : .off
+        menu.addItem(widgetItem)
+        let coverItem = NSMenuItem(title: "Capa em ecrã inteiro", action: #selector(showCover), keyEquivalent: "")
+        coverItem.target = self
+        menu.addItem(coverItem)
+        NotificationCenter.default.addObserver(self, selector: #selector(showCover), name: .showCover, object: nil)
         eyeItem.target = self
         menu.addItem(eyeItem)
         let cityItem = NSMenuItem(title: "Cidade da meteorologia…", action: #selector(chooseCity), keyEquivalent: "")
@@ -112,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.readMusic()
         model.readCalendar()
         model.readWeather()
+        widget.apply()
         setEyes(UserDefaults.standard.bool(forKey: "eyes"))
         bluetooth = BluetoothWatcher { [weak self] name in
             self?.model.show("dot.radiowaves.left.and.right", "\(name) ligado", seconds: 4)
@@ -176,8 +187,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         target = frame
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion ? 0 : 0.18
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.duration = reduceMotion ? 0 : 0.3
+            // Arranque rápido e travagem suave.
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
             panel.animator().setFrame(frame, display: true)
         }
     }
@@ -194,6 +206,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSSound(named: "Glass")?.play()
             self?.model.show("eye", "Olha para longe durante 20 segundos", seconds: 20)
         } : nil
+    }
+
+    @objc func showCover() {
+        holdUntil = .distantPast
+        fullCover.show(on: screen)
+    }
+
+    @objc func toggleWidget() {
+        WidgetController.enabled.toggle()
+        widgetItem.state = WidgetController.enabled ? .on : .off
+        widget.apply()
     }
 
     @objc func toggleEyes() { setEyes(eyeItem.state != .on) }
@@ -295,6 +318,9 @@ struct Main {
             try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1]))
             return
         }
+        if let i = args.firstIndex(of: "--widget-snapshot"), args.count > i + 1 { widgetSnapshot(args[i + 1]); return }
+        if let i = args.firstIndex(of: "--cover-snapshot"), args.count > i + 1 { coverSnapshot(args[i + 1]); return }
+        if args.contains("--test-windows") { exit(testWindows() ? 0 : 1) }
         if args.contains("--test-snap") { exit(testSnap() ? 0 : 1) }
         if let i = args.firstIndex(of: "--snap-snapshot"), args.count > i + 1 { snapSnapshot(args[i + 1]); return }
         if args.contains("--test-session") { exit(testSession() ? 0 : 1) }

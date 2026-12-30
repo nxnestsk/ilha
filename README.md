@@ -40,9 +40,11 @@ Horas de foco por dia e por mês, meta semanal, calendário com as capas de cada
 ## Resto das funcionalidades
 
 - Música do Spotify ou da app Música, com capa, controlos e volume do leitor
+- **Widget na secretária** com a capa em grande, o fundo nas cores do álbum e os controlos; arrasta-se pelo fundo e liga-se no menu da barra
+- **Capa em ecrã inteiro**, a partir do separador da música, do widget ou do menu; sai com **Esc**
 - Prateleira de ficheiros e zona de **AirDrop**: larga lá os ficheiros para os enviar logo
 - Temporizador, calendário e meteorologia
-- Dividir o ecrã: arrasta uma janela até ao notch, escolhe a zona (metades, terços, 2/3 + 1/3, quartos ou ecrã todo) e larga. **Esc** cancela
+- Dividir o ecrã: arrasta uma janela para o topo, escolhe a zona (metades, terços, 2/3 + 1/3, quartos ou ecrã todo) e larga. **Esc** cancela
 - Manter o Mac acordado, pausa para os olhos e aviso de ligações Bluetooth
 - Oito cores de destaque
 
@@ -105,6 +107,8 @@ Sources/HotKey.swift     atalho de teclado
 Sources/History.swift    histórico e calendário
 Sources/Extras.swift     calendário, meteorologia e Bluetooth
 Sources/Snap.swift       divisão do ecrã por arrastamento
+Sources/Widget.swift     widget na secretária
+Sources/FullScreen.swift capa em ecrã inteiro e controlos partilhados
 Sources/Theme.swift      cores
 build.sh                 compila e cria Ilha.app
 ```
@@ -117,6 +121,7 @@ Feita com **Swift**, **SwiftUI** e **AppKit**, mais EventKit, IOBluetooth e Appl
 ./Ilha.app/Contents/MacOS/Ilha --test-autonext
 ./Ilha.app/Contents/MacOS/Ilha --test-session
 ./Ilha.app/Contents/MacOS/Ilha --test-snap
+./Ilha.app/Contents/MacOS/Ilha --test-windows
 ```
 
 - Há testes automáticos para a deteção do fim do álbum e a contagem das sessões, ambos com dados simulados.

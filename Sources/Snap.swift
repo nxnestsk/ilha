@@ -139,10 +139,11 @@ final class SnapController {
         let card = SnapMetrics.card
         let cardTop = screen.frame.maxY - model.notch.height - Island.gap
         let cardFrame = CGRect(x: screen.frame.midX - card.width / 2, y: cardTop - card.height, width: card.width, height: card.height)
-        let nearNotch = mouse.y >= screen.frame.maxY - model.notch.height - 20 && abs(mouse.x - screen.frame.midX) < model.notch.width / 2 + 60
-        let overCard = model.snapping && cardFrame.insetBy(dx: -30, dy: -30).union(
-            CGRect(x: cardFrame.minX, y: cardFrame.maxY, width: cardFrame.width, height: screen.frame.maxY - cardFrame.maxY + 2)).contains(mouse)
-        let show = !cancelled && (nearNotch || overCard)
+        // Basta levar a janela para a parte de cima do ecrã, não é preciso acertar no notch.
+        let nearTop = mouse.y >= screen.frame.maxY - 160 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX
+        // Depois de aberto, o seletor fica enquanto o rato estiver sobre ele ou perto.
+        let overCard = model.snapping && cardFrame.insetBy(dx: -30, dy: -30).contains(mouse)
+        let show = !cancelled && (nearTop || overCard)
 
         model.snapping = show
         model.snapTarget = show ? SnapMetrics.target(at: CGPoint(x: mouse.x - cardFrame.minX, y: cardTop - mouse.y)) : nil

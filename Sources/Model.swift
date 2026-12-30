@@ -49,6 +49,10 @@ final class Model: ObservableObject {
     @Published var artwork: NSImage?
     private var artworkURL = ""
     @Published var musicError: String?
+    /// Posição na faixa, em segundos, no momento da última leitura.
+    @Published private var position = 0.0
+    private var duration = 0.0
+    private var positionRead = Date()
     /// Volume do próprio leitor (0 a 100), não o do Mac.
     @Published var volume = 100.0
     private var volumeChanged = Date.distantPast
@@ -138,13 +142,14 @@ final class Model: ObservableObject {
             var best: Track?
             var problem: String?
             var level: Double?
+            var timing = (0.0, 0.0)
             for player in open {
                 // Só o Spotify dá um endereço para a capa.
                 let art = player == "Spotify" ? "(artwork url of current track)" : "\"\""
                 let (out, err) = Self.script("""
                 tell application "\(player)"
                     if player state is stopped then return ""
-                    return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (sound volume as text) & linefeed & \(art)
+                    return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (sound volume as text) & linefeed & \(art) & linefeed & (player position as text) & linefeed & ((duration of current track) as text)
                 end tell
                 """)
                 if err?.contains("-1743") == true { problem = "Autoriza a Ilha em Privacidade e Segurança → Automação." }
@@ -153,11 +158,18 @@ final class Model: ObservableObject {
                 let track = Track(player: player, title: lines[0], artist: lines[1], playing: lines[2] == "playing",
                                   art: lines.count > 4 ? lines[4] : "")
                 let playerVolume = lines.count > 3 ? Double(lines[3]) : nil
-                if best == nil || track.playing { best = track; level = playerVolume }
+                if best == nil || track.playing {
+                    best = track
+                    level = playerVolume
+                    // O AppleScript pode escrever os decimais com vírgula. O Spotify dá a duração em milissegundos.
+                    func number(_ i: Int) -> Double { lines.count > i ? Double(lines[i].replacingOccurrences(of: ",", with: ".")) ?? 0 : 0 }
+                    timing = (number(5), player == "Spotify" ? number(6) / 1000 : number(6))
+                }
                 if track.playing { break }
             }
             DispatchQueue.main.async {
                 self.track = best
+                self.setPosition(timing.0, duration: timing.1)
                 // Não puxar o controlo para trás enquanto está a ser arrastado.
                 if let level, Date().timeIntervalSince(self.volumeChanged) > 2 { self.volume = level }
                 self.musicError = problem
@@ -207,10 +219,28 @@ final class Model: ObservableObject {
 
     func control(_ command: String) {
         guard let player = track?.player, openPlayers().contains(player) else { return }
+        // O botão responde logo; a leitura seguinte confirma o estado real.
+        if command == "playpause", let t = track {
+            setPosition(playbackFraction(at: Date()) * duration, duration: duration)
+            track = Track(player: t.player, title: t.title, artist: t.artist, playing: !t.playing, art: t.art)
+        }
         queue.async {
             _ = Self.script("tell application \"\(player)\" to \(command)")
             DispatchQueue.main.async { self.readMusic() }
         }
+    }
+
+    func setPosition(_ seconds: Double, duration total: Double) {
+        duration = total
+        positionRead = Date()
+        position = seconds
+    }
+
+    /// Parte da faixa já ouvida (0 a 1); avança sozinha entre leituras enquanto toca.
+    func playbackFraction(at date: Date) -> Double {
+        guard duration > 0 else { return 0 }
+        let elapsed = track?.playing == true ? max(0, date.timeIntervalSince(positionRead)) : 0
+        return min(1, max(0, (position + elapsed) / duration))
     }
 
     // MARK: ficheiros (guarda só referências, nunca move nem apaga)

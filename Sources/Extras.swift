@@ -139,7 +139,7 @@ extension Island {
             if let error = model.windowError {
                 Text(error).font(.system(size: 10)).foregroundColor(.orange)
             } else if accessibilityAllowed() {
-                Text("Arrasta uma janela até ao notch, ou carrega numa zona. Esc cancela.")
+                Text("Arrasta uma janela para o topo, ou carrega numa zona. Esc cancela.")
                     .font(.system(size: 10)).foregroundColor(Style.secondary)
             } else {
                 pill("Ativar arrastar para o notch") { _ = accessibilityAllowed(prompt: true) }
