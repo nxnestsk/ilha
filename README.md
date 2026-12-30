@@ -46,7 +46,7 @@ Horas de foco por dia e por mês, meta semanal, calendário com as capas de cada
 - Temporizador, calendário e meteorologia
 - Dividir o ecrã: arrasta uma janela para o topo, escolhe a zona (metades, terços, 2/3 + 1/3, quartos ou ecrã todo) e larga. **Esc** cancela
 - Manter o Mac acordado, pausa para os olhos e aviso de ligações Bluetooth
-- Oito cores de destaque
+- A cor de destaque combina com a capa do álbum que está a tocar
 
 ## Instalação
 
@@ -109,7 +109,7 @@ Sources/Extras.swift     calendário, meteorologia e Bluetooth
 Sources/Snap.swift       divisão do ecrã por arrastamento
 Sources/Widget.swift     widget na secretária
 Sources/FullScreen.swift capa em ecrã inteiro e controlos partilhados
-Sources/Theme.swift      cores
+Sources/Theme.swift      cor tirada da capa
 build.sh                 compila e cria Ilha.app
 ```
 
@@ -121,6 +121,7 @@ Feita com **Swift**, **SwiftUI** e **AppKit**, mais EventKit, IOBluetooth e Appl
 ./Ilha.app/Contents/MacOS/Ilha --test-autonext
 ./Ilha.app/Contents/MacOS/Ilha --test-session
 ./Ilha.app/Contents/MacOS/Ilha --test-snap
+./Ilha.app/Contents/MacOS/Ilha --test-colors
 ./Ilha.app/Contents/MacOS/Ilha --test-windows
 ```
 

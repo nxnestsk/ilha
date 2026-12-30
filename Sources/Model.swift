@@ -45,8 +45,13 @@ final class Model: ObservableObject {
     let store = EKEventStore()
     let focus = Focus()
     @Published var tab = Tab.music
-    @Published var track: Track? { didSet { loadArtwork() } }
-    @Published var artwork: NSImage?
+    @Published var track: Track? {
+        didSet {
+            if track == nil || track?.art.isEmpty == true { Theme.shared.use(nil) }
+            loadArtwork()
+        }
+    }
+    @Published var artwork: NSImage? { didSet { if let artwork { Theme.shared.use(artwork) } } }
     private var artworkURL = ""
     @Published var musicError: String?
     /// Posição na faixa, em segundos, no momento da última leitura.

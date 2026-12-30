@@ -217,29 +217,18 @@ struct Island: View {
 
     var header: some View {
         HStack(spacing: 4) {
-            if theme.picking {
-                Swatches()
-            } else {
-                ForEach(Tab.allCases, id: \.self) { t in
-                    Button { model.tab = t } label: {
-                        Image(systemName: t.icon)
-                            .scaleEffect(model.tab == t && !reduceMotion ? 1.15 : 1)
-                            .animation(motion, value: model.tab)
-                            .foregroundColor(model.tab == t ? Style.accent : Style.secondary)
-                            .frame(width: 27, height: 22)
-                    }
-                    .buttonStyle(SoftButton(selected: model.tab == t))
-                    .help(t.rawValue)
-                    .accessibilityLabel(t.rawValue)
+            ForEach(Tab.allCases, id: \.self) { t in
+                Button { model.tab = t } label: {
+                    Image(systemName: t.icon)
+                        .scaleEffect(model.tab == t && !reduceMotion ? 1.15 : 1)
+                        .animation(motion, value: model.tab)
+                        .foregroundColor(model.tab == t ? Style.accent : Style.secondary)
+                        .frame(width: 27, height: 22)
                 }
+                .buttonStyle(SoftButton(selected: model.tab == t))
+                .help(t.rawValue)
+                .accessibilityLabel(t.rawValue)
             }
-            Button { theme.picking.toggle() } label: {
-                Image(systemName: "paintpalette.fill").foregroundColor(theme.picking ? Style.accent : Style.secondary)
-                    .frame(width: 26, height: 22)
-            }
-            .buttonStyle(SoftButton(selected: theme.picking))
-            .help("Escolher cor")
-            .accessibilityLabel("Escolher cor")
             Spacer()
             if let w = model.weather { Text(w).padding(.trailing, 4) }
             Button { model.toggleAwake() } label: {
