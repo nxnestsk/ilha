@@ -1,0 +1,275 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct Album: Codable, Identifiable, Equatable {
+    let id: String
+    var title: String
+    var cover: String
+    var played: Bool?   // opcional, para ler listas guardadas antes
+}
+
+/// Aceita links "open.spotify.com/album/ID" (com ou sem prefixo de idioma) e URIs "spotify:album:ID".
+func albumIDs(in text: String) -> [String] {
+    let regex = try! NSRegularExpression(pattern: "(?:open\\.spotify\\.com/(?:intl-[a-z-]+/)?album/|spotify:album:)([A-Za-z0-9]{22})")
+    let ns = text as NSString
+    return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+}
+
+/// Nome e capa de um álbum, pelo serviço público oEmbed do Spotify (sem conta nem chaves).
+func albumInfo(_ id: String, done: @escaping (Album?) -> Void) {
+    var url = URLComponents(string: "https://open.spotify.com/oembed")!
+    url.queryItems = [URLQueryItem(name: "url", value: "https://open.spotify.com/album/\(id)")]
+    URLSession.shared.dataTask(with: url.url!) { data, _, _ in
+        let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        done(json.flatMap { j in (j["title"] as? String).map { Album(id: id, title: $0, cover: (j["thumbnail_url"] as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil } ?? "") } })
+    }.resume()
+}
+
+extension Notification.Name { static let showHistory = Notification.Name("ilha.showHistory") }
+
+enum Mood: String, CaseIterable, Codable { case work = "Trabalhar", study = "Estudar" }
+
+final class Focus: ObservableObject {
+    @Published var mood = Mood.work
+    private var playingMood = Mood.work
+    @Published var albums: [String: [Album]] = [:]
+    @Published var chosen: Album?
+    @Published var message: String?
+    /// Existe enquanto a Ilha acompanha um álbum para passar ao seguinte.
+    @Published var watch: AlbumWatch?
+    private var startedAt = Date.distantPast
+    private var reading = false
+    private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Ilha/albuns.json")
+
+    init() {
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([String: [Album]].self, from: data) { albums = saved }
+    }
+
+    var list: [Album] { albums[mood.rawValue] ?? [] }
+    var playedCount: Int { list.filter { $0.played == true }.count }
+
+    private func setPlayed(_ id: String?, _ value: Bool, in name: String) {
+        guard var current = albums[name] else { return }
+        for i in current.indices where id == nil || current[i].id == id { current[i].played = value }
+        albums[name] = current
+        save()
+    }
+
+    func resetPlayed() { setPlayed(nil, false, in: mood.rawValue) }
+
+    private func save() {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(albums).write(to: file, options: .atomic)
+    }
+
+    func add(_ text: String) {
+        let ids = albumIDs(in: text)
+        guard !ids.isEmpty else { message = "Copia o link de um álbum no Spotify e tenta outra vez."; return }
+        message = nil
+        let target = mood.rawValue
+        for id in ids where !(albums[target] ?? []).contains(where: { $0.id == id }) {
+            albumInfo(id) { album in
+                DispatchQueue.main.async {
+                    var current = self.albums[target] ?? []
+                    guard !current.contains(where: { $0.id == id }) else { return }
+                    current.append(album ?? Album(id: id, title: "Álbum sem nome", cover: ""))
+                    self.albums[target] = current
+                    self.save()
+                }
+            }
+        }
+    }
+
+    func remove(_ album: Album) {
+        albums[mood.rawValue]?.removeAll { $0.id == album.id }
+        if chosen?.id == album.id { chosen = nil }
+        save()
+    }
+
+    /// Sorteia um álbum que ainda não tocou; quando já tocaram todos, começa uma nova volta.
+    func start() {
+        if watch != nil { mood = playingMood }
+        playingMood = mood
+        guard !list.isEmpty else { return }
+        if playedCount == list.count { resetPlayed() }
+        let fresh = list.filter { $0.played != true }
+        let pick = fresh.filter { $0.id != chosen?.id }.randomElement() ?? fresh[0]
+        begin(pick)
+    }
+
+    /// Álbum escolhido à mão na lista.
+    func choose(_ album: Album) {
+        playingMood = mood
+        begin(album)
+    }
+
+    /// Voltar a ouvir a partir do histórico.
+    func replay(_ item: Listen) {
+        mood = Mood(rawValue: item.mood) ?? mood
+        choose(Album(id: item.albumID, title: item.title, cover: item.cover))
+    }
+
+    private func begin(_ album: Album) {
+        chosen = album
+        watch = nil
+        play(album, list: mood.rawValue)
+    }
+
+    /// Chamado de poucos em poucos segundos.
+    func check() {
+        // Os primeiros segundos ainda podem mostrar a música anterior.
+        guard watch != nil, !reading, Date().timeIntervalSince(startedAt) > 4 else { return }
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else {
+            watch = nil
+            return
+        }
+        reading = true
+        let started = startedAt
+        DispatchQueue.global().async {
+            let now = readSpotify()
+            DispatchQueue.main.async {
+                self.reading = false
+                guard now.ok, started == self.startedAt, var watch = self.watch else { return }
+                switch watch.observe(now.reading) {
+                case .continuing: self.watch = watch
+                case .finished: self.start()
+                case .abandoned: self.watch = nil
+                }
+            }
+        }
+    }
+
+    private func play(_ album: Album, list name: String) {
+        let id = album.id
+        // Pode vir de um ficheiro editado à mão: só letras e números entram no AppleScript.
+        guard id.range(of: "^[A-Za-z0-9]{22}$", options: .regularExpression) != nil else {
+            message = "Este álbum tem um identificador inválido."
+            return
+        }
+        DispatchQueue.global().async {
+            // O identificador só tem letras e números (validado em albumIDs).
+            let p = Process(), err = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", "tell application \"Spotify\"\nset repeating to false\nplay track \"spotify:album:\(id)\"\nend tell"]
+            p.standardError = err
+            var ok = false
+            if (try? p.run()) != nil { p.waitUntilExit(); ok = p.terminationStatus == 0 }
+            DispatchQueue.main.async {
+                self.message = ok ? nil : "O Spotify não respondeu. Confirma que está instalado e autorizado."
+                if ok {
+                    self.setPlayed(id, true, in: name)
+                    History.shared.record(album, mood: name)
+                    self.startedAt = Date()
+                    self.watch = AlbumWatch()
+                }
+            }
+        }
+    }
+}
+
+struct FocusView: View {
+    @ObservedObject var focus: Focus
+    @ObservedObject var theme = Theme.shared
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(Mood.allCases, id: \.self) { mood in
+                    Button { focus.mood = mood; focus.chosen = nil; focus.message = nil } label: {
+                        Text(mood.rawValue).font(.system(size: 11, weight: .medium)).padding(.horizontal, 12).padding(.vertical, 4)
+                    }
+                    .buttonStyle(SoftButton(selected: focus.mood == mood))
+                }
+                Spacer()
+                menu
+                button("Histórico") { NotificationCenter.default.post(name: .showHistory, object: nil) }
+                button("Colar álbum") { focus.add(NSPasteboard.general.string(forType: .string) ?? "") }
+            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let m = focus.message { Text(m).font(.system(size: 10)).foregroundColor(.orange).lineLimit(1) }
+        }
+        // Também se pode arrastar um álbum do Spotify para aqui.
+        .contentShape(Rectangle())
+        .onDrop(of: [UTType.url, UTType.plainText], isTargeted: nil) { providers in
+            for p in providers {
+                if p.canLoadObject(ofClass: URL.self) {
+                    _ = p.loadObject(ofClass: URL.self) { url, _ in if let url { DispatchQueue.main.async { focus.add(url.absoluteString) } } }
+                } else {
+                    _ = p.loadObject(ofClass: String.self) { text, _ in if let text { DispatchQueue.main.async { focus.add(text) } } }
+                }
+            }
+            return true
+        }
+    }
+
+    var menu: some View {
+        Menu("\(focus.playedCount)/\(focus.list.count)") {
+            if focus.list.isEmpty { Text("Lista vazia") }
+            ForEach(focus.list) { album in
+                Menu("\(album.played == true ? "✓" : "○")  \(album.title)") {
+                    Button("Tirar da lista") { focus.remove(album) }
+                }
+            }
+            if focus.playedCount > 0 {
+                Divider()
+                Button("Limpar os vistos") { focus.resetPlayed() }
+            }
+        }
+        .menuStyle(.borderlessButton).fixedSize().font(.system(size: 11))
+    }
+
+    func button(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: .medium)).padding(.horizontal, 12).padding(.vertical, 4)
+        }
+        .buttonStyle(SoftButton(filled: true))
+    }
+
+    @ViewBuilder var content: some View {
+        if focus.list.isEmpty {
+            Text("No Spotify, copia o link de um álbum e carrega em Colar álbum, ou arrasta-o para aqui.")
+                .font(.system(size: 12)).foregroundColor(Style.secondary).multilineTextAlignment(.center)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 10) {
+                    // Primeira casa: deixar ao acaso.
+                    tile("Sortear", action: focus.start) {
+                        Image(systemName: "shuffle").font(.system(size: 18, weight: .semibold))
+                    }
+                    ForEach(focus.list) { album in
+                        tile(album.title, selected: focus.chosen?.id == album.id, action: { focus.choose(album) }) {
+                            Cover(url: album.cover)
+                                .overlay(alignment: .topTrailing) {
+                                    if album.played == true {
+                                        Image(systemName: "checkmark.circle.fill").font(.system(size: 13))
+                                            .foregroundStyle(.white, .green).padding(2)
+                                    }
+                                }
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    func tile<Art: View>(_ title: String, selected: Bool = false, action: @escaping () -> Void,
+                         @ViewBuilder art: () -> Art) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                art()
+                    .frame(width: 50, height: 50)
+                    .background(Style.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Style.accent, lineWidth: selected ? 2 : 0))
+                Text(title).font(.system(size: 9)).lineLimit(1).frame(width: 58)
+                    .foregroundColor(selected ? .white : Style.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}

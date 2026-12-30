@@ -1,0 +1,4 @@
+Ilha.app/
+.build/
+.swiftpm/
+.DS_Store
