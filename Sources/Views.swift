@@ -87,7 +87,7 @@ struct Island: View {
     static let gap: CGFloat = 6
     /// O histórico precisa de um cartão maior do que os outros separadores.
     static func cardSize(_ tab: Tab) -> CGSize {
-        tab == .history ? CGSize(width: 740, height: 500) : CGSize(width: 500, height: 164)
+        tab == .history ? CGSize(width: 740, height: 500) : CGSize(width: 500, height: tab == .focus || tab == .music ? 196 : 164)
     }
 
     var body: some View {
@@ -152,7 +152,11 @@ struct Island: View {
 
     var closed: some View {
         HStack(spacing: 0) {
-            if model.remaining > 0 {
+            if model.focus.remaining > 0 {
+                Image(systemName: model.focus.session?.onBreak == true ? "cup.and.saucer.fill" : "headphones").foregroundColor(Style.accent)
+                Spacer()
+                Text(clock(model.focus.remaining)).monospacedDigit()
+            } else if model.remaining > 0 {
                 ring(size: 14, line: 2.5)
                 Spacer()
                 Text(model.timerText).monospacedDigit().foregroundColor(Style.accent)
@@ -179,7 +183,6 @@ struct Island: View {
                 case .timer: timer
                 case .calendar: calendar
                 case .windows: windows
-                case .volume: VolumeView(mixer: model.mixer)
                 case .history: HistoryView(history: .shared)
                 }
             }
@@ -262,6 +265,7 @@ struct Island: View {
 
     @ViewBuilder var music: some View {
         if let t = model.track {
+            VStack(spacing: 10) {
             HStack(spacing: 12) {
                 Button { model.openPlayer() } label: { cover(size: 56, corner: Style.corner) }
                     .buttonStyle(.plain)
@@ -277,6 +281,15 @@ struct Island: View {
                     control(t.playing ? "pause.fill" : "play.fill", t.playing ? "Pausar" : "Tocar", size: 44, filled: true, "playpause")
                     control("forward.fill", "Seguinte", size: 32, "next track")
                 }
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill")
+                Slider(value: Binding(get: { model.volume }, set: { model.setVolume($0) }), in: 0...100)
+                    .controlSize(.small).tint(Style.accent)
+                    .accessibilityLabel("Volume do \(t.player == "Music" ? "Música" : t.player)")
+                Image(systemName: "speaker.wave.3.fill")
+            }
+            .font(.system(size: 11)).foregroundColor(Style.secondary)
             }
         } else if let error = model.musicError {
             message("lock.fill", "Falta uma permissão", error)

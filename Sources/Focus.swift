@@ -26,7 +26,8 @@ func albumInfo(_ id: String, done: @escaping (Album?) -> Void) {
     }.resume()
 }
 
-extension Notification.Name { static let showHistory = Notification.Name("ilha.showHistory") }
+extension Notification.Name { static let showHistory = Notification.Name("ilha.showHistory")
+    static let focusPhase = Notification.Name("ilha.focusPhase") }
 
 enum Mood: String, CaseIterable, Codable { case work = "Trabalhar", study = "Estudar" }
 
@@ -36,6 +37,14 @@ final class Focus: ObservableObject {
     @Published var albums: [String: [Album]] = [:]
     @Published var chosen: Album?
     @Published var message: String?
+    @Published var session: Session?
+    @Published var remaining = 0
+    /// Duração escolhida, em minutos (0 = sem limite).
+    @Published var minutes = UserDefaults.standard.object(forKey: "sessionMinutes") as? Int ?? 25 {
+        didSet { UserDefaults.standard.set(minutes, forKey: "sessionMinutes") }
+    }
+    private var wantsSession = false
+    private var lastTick = Date()
     /// Existe enquanto a Ilha acompanha um álbum para passar ao seguinte.
     @Published var watch: AlbumWatch?
     private var startedAt = Date.distantPast
@@ -93,6 +102,7 @@ final class Focus: ObservableObject {
         if watch != nil { mood = playingMood }
         playingMood = mood
         guard !list.isEmpty else { return }
+        wantsSession = true
         if playedCount == list.count { resetPlayed() }
         let fresh = list.filter { $0.played != true }
         let pick = fresh.filter { $0.id != chosen?.id }.randomElement() ?? fresh[0]
@@ -102,13 +112,16 @@ final class Focus: ObservableObject {
     /// Álbum escolhido à mão na lista.
     func choose(_ album: Album) {
         playingMood = mood
+        wantsSession = true
         begin(album)
     }
 
     /// Voltar a ouvir a partir do histórico.
     func replay(_ item: Listen) {
         mood = Mood(rawValue: item.mood) ?? mood
-        choose(Album(id: item.albumID, title: item.title, cover: item.cover))
+        playingMood = mood
+        wantsSession = false
+        begin(Album(id: item.albumID, title: item.title, cover: item.cover))
     }
 
     private func begin(_ album: Album) {
@@ -117,10 +130,74 @@ final class Focus: ObservableObject {
         play(album, list: mood.rawValue)
     }
 
+    /// Conta o tempo de foco e muda entre foco e pausa.
+    func tick() {
+        let now = Date()
+        // Intervalos grandes (Mac a dormir) não contam como foco.
+        let elapsed = min(now.timeIntervalSince(lastTick), 5)
+        lastTick = now
+        guard var current = session else { return }
+        if !current.onBreak { FocusLog.shared.add(max(0, elapsed), mood: playingMood.rawValue) }
+        let change = current.advance(at: now)
+        session = current
+        remaining = current.remaining(at: now) ?? 0
+        switch change {
+        case .none: break
+        case .breakStarted:
+            spotify("pause")
+            announce("Pausa de \(current.breakMinutes) minutos", icon: "cup.and.saucer.fill")
+        case .focusStarted:
+            startedAt = now
+            spotify("play")
+            announce("De volta ao foco", icon: "headphones")
+        case .expired: endSession()
+        }
+    }
+
+    private func announce(_ text: String, icon: String) {
+        NotificationCenter.default.post(name: .focusPhase, object: nil, userInfo: ["text": text, "icon": icon])
+    }
+
+    /// Só envia comandos se o Spotify já estiver aberto.
+    private func spotify(_ command: String) {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else { return }
+        DispatchQueue.global().async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", "tell application \"Spotify\" to \(command)"]
+            try? p.run()
+        }
+    }
+
+    /// Termina a sessão: pausa o Spotify e deixa de passar ao álbum seguinte.
+    func endSession() {
+        session = nil
+        remaining = 0
+        watch = nil
+        chosen = nil
+        wantsSession = false
+        startedAt = Date()   // ignora leituras que ainda estejam a caminho
+        FocusLog.shared.save()
+        spotify("pause")
+    }
+
+    /// Atalho de teclado: começa uma sessão ao acaso, ou termina a que está a decorrer.
+    func toggleByShortcut() {
+        if session != nil {
+            endSession()
+            announce("Sessão terminada", icon: "stop.fill")
+        } else if list.isEmpty {
+            announce("Junta um álbum à lista \(mood.rawValue) primeiro", icon: "headphones")
+        } else {
+            start()
+            announce("A começar: \(chosen?.title ?? mood.rawValue)", icon: "headphones")
+        }
+    }
+
     /// Chamado de poucos em poucos segundos.
     func check() {
         // Os primeiros segundos ainda podem mostrar a música anterior.
-        guard watch != nil, !reading, Date().timeIntervalSince(startedAt) > 4 else { return }
+        guard watch != nil, !reading, session?.onBreak != true, Date().timeIntervalSince(startedAt) > 4 else { return }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else {
             watch = nil
             return
@@ -163,6 +240,11 @@ final class Focus: ObservableObject {
                     History.shared.record(album, mood: name)
                     self.startedAt = Date()
                     self.watch = AlbumWatch()
+                    self.session?.resume(at: Date())
+                    if self.wantsSession && self.session == nil {
+                        self.session = Session(minutes: self.minutes, started: Date())
+                        self.remaining = self.session?.remaining(at: Date()) ?? 0
+                    }
                 }
             }
         }
@@ -188,6 +270,7 @@ struct FocusView: View {
                 button("Colar álbum") { focus.add(NSPasteboard.general.string(forType: .string) ?? "") }
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            sessionBar
             if let m = focus.message { Text(m).font(.system(size: 10)).foregroundColor(.orange).lineLimit(1) }
         }
         // Também se pode arrastar um álbum do Spotify para aqui.
@@ -202,6 +285,31 @@ struct FocusView: View {
             }
             return true
         }
+    }
+
+    @ViewBuilder var sessionBar: some View {
+        HStack(spacing: 4) {
+            if let session = focus.session {
+                Image(systemName: session.onBreak ? "cup.and.saucer.fill" : "timer").foregroundColor(Style.accent)
+                if session.minutes > 0 { Text(clock(focus.remaining)).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit() }
+                else { Text("Sem limite").font(.system(size: 12, weight: .semibold)) }
+                Text(session.onBreak ? "Pausa" : session.minutes > 0 ? "Foco · bloco \(session.round)" : "Sessão a decorrer").font(.system(size: 11)).foregroundColor(Style.secondary).padding(.leading, 4)
+                Spacer()
+                button("Terminar") { focus.endSession() }
+            } else {
+                Text("Foco + pausa · ⌃⌥⌘F").font(.system(size: 11)).foregroundColor(Style.secondary)
+                Spacer()
+                ForEach([25, 50, 0], id: \.self) { m in
+                    Button { focus.minutes = m } label: {
+                        Text(m == 0 ? "Sem limite" : m == 25 ? "25 + 5" : "50 + 10").font(.system(size: 11, weight: .medium))
+                            .foregroundColor(focus.minutes == m ? Style.accent : .white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                    }
+                    .buttonStyle(SoftButton(selected: focus.minutes == m))
+                }
+            }
+        }
+        .frame(height: 24)
     }
 
     var menu: some View {

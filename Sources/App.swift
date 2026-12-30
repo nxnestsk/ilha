@@ -58,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// O ecrã com notch, se houver; senão o principal.
     var screen: NSScreen { NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens[0] }
 
+    func applicationWillTerminate(_ notification: Notification) { FocusLog.shared.save() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         panel = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
@@ -81,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         historyItem.target = self
         menu.addItem(historyItem)
         NotificationCenter.default.addObserver(self, selector: #selector(showHistory), name: .showHistory, object: nil)
+        NotificationCenter.default.addObserver(forName: .focusPhase, object: nil, queue: .main) { [weak self] note in
+            guard let text = note.userInfo?["text"] as? String, let icon = note.userInfo?["icon"] as? String else { return }
+            NSSound(named: "Glass")?.play()
+            self?.model.show(icon, text, seconds: 8)
+        }
+        HotKey.register { [weak self] in self?.model.focus.toggleByShortcut() }
         History.shared.onPlay = { [weak self] item in self?.model.focus.replay(item) }
         loginItem.target = self
         menu.addItem(loginItem)
@@ -122,7 +130,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ticks += 1
         if ticks % 4 == 0 { model.tick() }
         if ticks % 14 == 0 { model.readMusic(); model.focus.check() }
-        if ticks % 7 == 0 && (model.mixer.active || (model.expanded && model.tab == .volume)) { model.mixer.refresh() }
         if ticks % 200 == 0 { model.readBattery(); model.readCalendar() }
         if ticks % 6000 == 0 { model.readWeather() }
 
@@ -228,7 +235,6 @@ func snapshot(_ folder: String) {
     model.readBattery()
     model.track = Track(player: "Spotify", title: "Canção de exemplo", artist: "Artista de exemplo", playing: true)
     model.artwork = sampleArtwork()
-    model.mixer.refresh()
     model.focus.albums["Trabalhar"] = (1...4).map { Album(id: "\($0)", title: "Exemplo \($0)", cover: "", played: $0 == 1) }
     for tab in Tab.allCases {
         model.tab = tab
@@ -265,11 +271,8 @@ struct Main {
             try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1]))
             return
         }
+        if args.contains("--test-session") { exit(testSession() ? 0 : 1) }
         if args.contains("--test-autonext") { exit(testAlbumWatch() ? 0 : 1) }
-        if args.contains("--audio-list") {
-            for app in audioApps() { print(app.id, app.playing ? "a tocar" : "parada") }
-            return
-        }
         if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 { snapshot(args[i + 1]); return }
         let app = NSApplication.shared
         let delegate = AppDelegate()

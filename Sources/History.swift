@@ -125,6 +125,7 @@ private struct Card: ViewModifier {
 struct HistoryView: View {
     @ObservedObject var history: History
     @ObservedObject var theme = Theme.shared
+    @ObservedObject var log = FocusLog.shared
 
     private var scope: [Listen] { history.allTime ? history.filtered : history.monthEntries }
 
@@ -167,12 +168,38 @@ struct HistoryView: View {
 
     private var stats: some View {
         let list = scope
+        let mood = history.mood?.rawValue
+        let calendar = history.calendar
+        let monthSeconds = history.grid.compactMap { $0 }.reduce(0) { $0 + log.seconds(on: $1, mood: mood) }
+        let total = history.allTime
+            ? log.days.values.reduce(0) { sum, day in sum + (mood.map { day[$0] ?? 0 } ?? day.values.reduce(0, +)) }
+            : monthSeconds
         return HStack(spacing: 8) {
-            stat("play.circle.fill", "\(list.count)", list.count == 1 ? "audição" : "audições")
+            stat("timer", duration(total), history.allTime ? "de foco no total" : "de foco no mês")
+            weekGoal(log.week(calendar, mood: mood))
             stat("square.stack.fill", "\(Set(list.map(\.albumID)).count)", "álbuns diferentes")
-            stat("calendar", "\(history.activeDays(list))", "dias com música")
             stat("flame.fill", "\(history.streak)", history.streak == 1 ? "dia seguido" : "dias seguidos")
         }
+    }
+
+    /// Progresso da semana; um clique muda a meta.
+    private func weekGoal(_ seconds: Double) -> some View {
+        let goals = [5, 10, 15, 20, 30]
+        return Button { log.goalHours = goals.first { $0 > log.goalHours } ?? goals[0] } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(duration(seconds)).font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text("de \(log.goalHours) h").font(.system(size: 10)).foregroundColor(.white.opacity(0.6))
+                }
+                ProgressView(value: min(1, seconds / Double(log.goalHours * 3600))).tint(accent).controlSize(.mini).frame(height: 6)
+                Text("meta da semana").font(.system(size: 10)).foregroundColor(.white.opacity(0.6))
+            }
+            .padding(.horizontal, 10).frame(height: 50)
+            .modifier(Card())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Clica para mudar a meta semanal")
     }
 
     private func stat(_ icon: String, _ number: String, _ label: String) -> some View {
@@ -184,7 +211,7 @@ struct HistoryView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 10).frame(height: 50)
         .modifier(Card())
     }
 
@@ -238,6 +265,13 @@ struct HistoryView: View {
                 Text("\(history.calendar.component(.day, from: date))")
                     .font(.system(size: 10, weight: .bold)).padding(4)
                     .foregroundColor(today ? accent : .white.opacity(heard.isEmpty ? 0.55 : 1))
+                let focused = log.seconds(on: date, mood: history.mood?.rawValue)
+                if focused >= 60 {
+                    Text(focused < 3600 ? "\(Int(focused) / 60)m" : String(format: "%d:%02d", Int(focused) / 3600, Int(focused) % 3600 / 60))
+                        .font(.system(size: 9, weight: .bold)).foregroundColor(accent)
+                        .padding(.horizontal, 3).background(Capsule().fill(Color.black.opacity(0.6)))
+                        .padding(2).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                }
                 if heard.count > 1 {
                     Text("+\(heard.count - 1)").font(.system(size: 10, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 4).background(Capsule().fill(accent))
@@ -374,6 +408,12 @@ func historySnapshot(_ path: String) {
     history.entries = plays.map { days, n in
         Listen(albumID: "\(n)", title: "Álbum de exemplo \(n + 1)", cover: covers[n], mood: n % 2 == 0 ? "Trabalhar" : "Estudar",
                date: Date().addingTimeInterval(Double(-days * 86400)))
+    }
+    // Horas de foco inventadas, só em memória.
+    FocusLog.shared.days = [:]
+    for (days, minutes) in [(0, 95), (1, 150), (2, 50), (4, 25), (5, 180), (8, 75), (9, 120), (12, 50), (17, 100)] {
+        let date = Date().addingTimeInterval(Double(-days * 86400))
+        FocusLog.shared.days[FocusLog.key(date)] = ["Trabalhar": Double(minutes * 60)]
     }
     let model = Model()
     model.expanded = true

@@ -1,0 +1,71 @@
+import Foundation
+
+/// Uma sessão de trabalho ou estudo: blocos de foco separados por pausas.
+/// Com 0 minutos não tem limite nem pausas.
+struct Session {
+    enum Change { case none, breakStarted, focusStarted, expired }
+
+    let minutes: Int
+    private(set) var onBreak = false
+    private(set) var phaseStart: Date
+    private(set) var round = 1
+
+    init(minutes: Int, started: Date) {
+        self.minutes = minutes
+        phaseStart = started
+    }
+
+    var breakMinutes: Int { minutes >= 50 ? 10 : 5 }
+
+    private var phaseEnd: Date? {
+        minutes > 0 ? phaseStart.addingTimeInterval(Double((onBreak ? breakMinutes : minutes) * 60)) : nil
+    }
+
+    /// Segundos que faltam nesta fase; nil quando não há limite.
+    func remaining(at now: Date) -> Int? { phaseEnd.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) } }
+
+    mutating func advance(at now: Date) -> Change {
+        guard let end = phaseEnd, now >= end else { return .none }
+        // Muito depois da hora (o Mac esteve a dormir): não recomeçar música sozinha.
+        if now.timeIntervalSince(end) > 600 { return .expired }
+        onBreak.toggle()
+        phaseStart = now
+        if !onBreak { round += 1 }
+        return onBreak ? .breakStarted : .focusStarted
+    }
+
+    /// Escolher um álbum durante a pausa volta logo ao foco.
+    mutating func resume(at now: Date) {
+        guard onBreak else { return }
+        onBreak = false
+        phaseStart = now
+        round += 1
+    }
+}
+
+func clock(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
+
+func duration(_ seconds: Double) -> String {
+    let m = Int(seconds) / 60
+    return m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)"
+}
+
+/// Verificação das fases, sem música.
+func testSession() -> Bool {
+    func at(_ s: Double) -> Date { Date(timeIntervalSince1970: s) }
+    var a = Session(minutes: 25, started: at(0))
+    var checks: [(String, Bool)] = [("começa com 25:00", a.remaining(at: at(0)).map(clock) == "25:00")]
+    checks.append(("a meio não muda", a.advance(at: at(700)) == .none))
+    checks.append(("aos 25 min começa a pausa", a.advance(at: at(1500)) == .breakStarted && a.remaining(at: at(1500)) == 300))
+    checks.append(("5 min depois volta ao foco", a.advance(at: at(1800)) == .focusStarted && a.round == 2))
+    checks.append(("Mac adormecido termina a sessão", a.advance(at: at(9000)) == .expired))
+    var long = Session(minutes: 50, started: at(0))
+    checks.append(("50 min tem pausa de 10", long.advance(at: at(3000)) == .breakStarted && long.remaining(at: at(3000)) == 600))
+    long.resume(at: at(3100))
+    checks.append(("escolher álbum na pausa retoma o foco", !long.onBreak && long.remaining(at: at(3100)) == 3000))
+    var open = Session(minutes: 0, started: at(0))
+    checks.append(("sem limite não tem pausas", open.advance(at: at(99999)) == .none && open.remaining(at: at(5)) == nil))
+    checks.append(("formato das horas", duration(5400) == "1 h 30" && duration(1500) == "25 min" && duration(7200) == "2 h"))
+    for (name, ok) in checks { print(ok ? "ok    " : "FALHA ", name) }
+    return checks.allSatisfy { $0.1 }
+}

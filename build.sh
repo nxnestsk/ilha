@@ -19,10 +19,12 @@ cat > $APP/Info.plist <<'PLIST'
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>A Ilha mostra os teus próximos eventos.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>A Ilha avisa quando um dispositivo Bluetooth se liga.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>A Ilha precisa disto para ajustar o volume de cada app. Nada é gravado.</string>
   <key>NSAppleEventsUsageDescription</key><string>A Ilha usa isto para mostrar e controlar a música.</string>
 </dict></plist>
 PLIST
 mkdir -p $APP/Resources && cp AppIcon.icns $APP/Resources/
-codesign --force --sign - Ilha.app
+# Com um certificado local estável, o macOS mantém as permissões entre compilações.
+# Sem ele, usa uma assinatura anónima.
+ID=$(security find-identity -p codesigning | awk '/"Assinatura local \(Comuta e Ilha\)"/ {print $2; exit}')
+codesign --force --sign "${ID:--}" Ilha.app
 echo "Pronto: $PWD/Ilha.app"

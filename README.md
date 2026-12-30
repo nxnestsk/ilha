@@ -20,6 +20,8 @@ Depois ganhou uma função que queria mesmo: quando me sento a **trabalhar ou es
 
 <img src="assets/foco.png" alt="Lista de álbuns no Foco" width="500">
 
+- Blocos de **25 + 5** ou **50 + 10** minutos, ou sem limite: a música pára na pausa e volta sozinha. **Terminar** acaba a sessão.
+- Atalho **⌃⌥⌘F** para começar com um álbum ao acaso, ou para terminar.
 - Duas listas, **Trabalhar** e **Estudar**, com os álbuns que tu escolhes.
 - Junta um álbum copiando o link no Spotify e carregando em **Colar álbum**.
 - Escolhe pela capa ou carrega em **Sortear**.
@@ -31,14 +33,13 @@ Não precisa de conta de programador, chaves nem palavras-passe.
 
 <img src="assets/historico.png" alt="Histórico com calendário e álbuns mais ouvidos" width="740">
 
-Calendário com as capas de cada dia, os mais ouvidos, linha do tempo, filtros e pesquisa. Regista apenas os álbuns postos a tocar pelo Foco.
+Horas de foco por dia e por mês, meta semanal, calendário com as capas de cada dia, os mais ouvidos, linha do tempo, filtros e pesquisa. Regista o tempo das sessões de foco e os álbuns postos a tocar pelo Foco.
 
 *As capturas usam álbuns inventados.*
 
 ## Resto das funcionalidades
 
-- Música do Spotify ou da app Música, com capa e controlos
-- Volume por app
+- Música do Spotify ou da app Música, com capa, controlos e volume do leitor
 - Prateleira de ficheiros com AirDrop
 - Temporizador, calendário e meteorologia
 - Arrumar janelas em zonas
@@ -69,7 +70,6 @@ O macOS pede cada uma quando é precisa. Podes recusar e o resto continua a func
 | Permissão | Para quê |
 |---|---|
 | Automação | Ler e controlar o Spotify e a app Música |
-| Gravação de áudio do sistema | Ajustar o volume por app. O som é processado no momento e não é gravado |
 | Acessibilidade | Mover a janela ativa. É uma permissão poderosa: só a dês se usares as zonas |
 | Calendário | Mostrar os próximos eventos |
 | Bluetooth | Avisar quando um dispositivo se liga |
@@ -85,11 +85,11 @@ Não há contas, estatísticas de utilização nem servidores próprios.
 
 ### O que fica guardado
 
-As listas e o histórico ficam em `~/Library/Application Support/Ilha/`, em JSON sem cifra. As preferências ficam no sistema.
+As listas, o histórico e o tempo de foco ficam em `~/Library/Application Support/Ilha/`, em JSON sem cifra. As preferências ficam no sistema.
 
 ### Nota sobre a assinatura
 
-A app é compilada no teu Mac e assinada localmente, sem certificado da Apple nem revisão por terceiros. O código é curto: lê-o antes de dar permissões. Depois de recompilar, o macOS pode voltar a pedi-las.
+A app é compilada no teu Mac e assinada localmente, sem certificado da Apple nem revisão por terceiros. O código é curto: lê-o antes de dar permissões. Com a assinatura anónima, o macOS volta a pedir as permissões depois de cada compilação. Para as manter, cria no Acesso a Porta-chaves um certificado de assinatura de código chamado `Assinatura local (Comuta e Ilha)`; o `build.sh` usa-o se existir.
 
 ## Estrutura
 
@@ -99,22 +99,25 @@ Sources/Views.swift      cartão de vidro e separadores
 Sources/Model.swift      música, temporizador, bateria e ficheiros
 Sources/Focus.swift      listas e sorteio de álbuns
 Sources/AutoNext.swift   deteção do fim do álbum
+Sources/Session.swift    blocos de foco e pausas
+Sources/FocusLog.swift   tempo de foco por dia
+Sources/HotKey.swift     atalho de teclado
 Sources/History.swift    histórico e calendário
-Sources/Audio.swift      volume por app
 Sources/Extras.swift     janelas, calendário, meteorologia e Bluetooth
 Sources/Theme.swift      cores
 build.sh                 compila e cria Ilha.app
 ```
 
-Feita com **Swift**, **SwiftUI** e **AppKit**, mais Core Audio, EventKit, IOBluetooth e AppleScript. Sem bibliotecas externas.
+Feita com **Swift**, **SwiftUI** e **AppKit**, mais EventKit, IOBluetooth e AppleScript. Sem bibliotecas externas.
 
 ## Testes e limites
 
 ```bash
 ./Ilha.app/Contents/MacOS/Ilha --test-autonext
+./Ilha.app/Contents/MacOS/Ilha --test-session
 ```
 
-- O único teste automático é o da deteção do fim do álbum, com leituras simuladas.
+- Há testes automáticos para a deteção do fim do álbum e a contagem das sessões, ambos com dados simulados.
 - Desenvolvida e compilada em macOS 26 num Mac com Apple Silicon. Muitas funções ainda não foram experimentadas no uso real.
 - Só reconhece o Spotify e a app Música.
 - Não tem equalizador, informação no ecrã bloqueado, receção de ficheiros de Android nem assistente de IA.

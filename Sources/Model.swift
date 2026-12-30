@@ -4,7 +4,7 @@ import IOKit.pwr_mgt
 import EventKit
 
 enum Tab: String, CaseIterable {
-    case music = "Música", focus = "Foco", files = "Ficheiros", timer = "Temporizador", calendar = "Calendário", windows = "Janelas", volume = "Volume", history = "Histórico"
+    case music = "Música", focus = "Foco", files = "Ficheiros", timer = "Temporizador", calendar = "Calendário", windows = "Janelas", history = "Histórico"
     var icon: String {
         switch self {
         case .music: return "music.note"
@@ -13,7 +13,6 @@ enum Tab: String, CaseIterable {
         case .timer: return "timer"
         case .calendar: return "calendar"
         case .windows: return "macwindow"
-        case .volume: return "speaker.wave.2.fill"
         case .history: return "clock.arrow.circlepath"
         }
     }
@@ -42,13 +41,16 @@ final class Model: ObservableObject {
     @Published var windowError: String?
     var assertion: IOPMAssertionID = 0
     let store = EKEventStore()
-    let mixer = Mixer()
     let focus = Focus()
     @Published var tab = Tab.music
     @Published var track: Track? { didSet { loadArtwork() } }
     @Published var artwork: NSImage?
     private var artworkURL = ""
     @Published var musicError: String?
+    /// Volume do próprio leitor (0 a 100), não o do Mac.
+    @Published var volume = 100.0
+    private var volumeChanged = Date.distantPast
+    private var volumeSending = false
     @Published var files: [URL] = []
     @Published var remaining = 0
     @Published var total = 0
@@ -61,7 +63,7 @@ final class Model: ObservableObject {
     private let queue = DispatchQueue(label: "ilha.music")
     private var polling = false
 
-    var active: Bool { track?.playing == true || remaining > 0 }
+    var active: Bool { track?.playing == true || remaining > 0 || focus.remaining > 0 }
     var progress: Double { total > 0 ? Double(remaining) / Double(total) : 0 }
     var timerText: String { String(format: "%d:%02d", remaining / 60, remaining % 60) }
 
@@ -77,6 +79,7 @@ final class Model: ObservableObject {
 
     func tick() {
         now = Date()
+        focus.tick()
         guard let end = endDate else { return }
         remaining = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
         if remaining == 0 {
@@ -130,25 +133,29 @@ final class Model: ObservableObject {
         queue.async {
             var best: Track?
             var problem: String?
+            var level: Double?
             for player in open {
                 // Só o Spotify dá um endereço para a capa.
                 let art = player == "Spotify" ? "(artwork url of current track)" : "\"\""
                 let (out, err) = Self.script("""
                 tell application "\(player)"
                     if player state is stopped then return ""
-                    return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & \(art)
+                    return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (sound volume as text) & linefeed & \(art)
                 end tell
                 """)
                 if err?.contains("-1743") == true { problem = "Autoriza a Ilha em Privacidade e Segurança → Automação." }
                 let lines = out?.components(separatedBy: "\n") ?? []
                 guard lines.count >= 3 else { continue }
                 let track = Track(player: player, title: lines[0], artist: lines[1], playing: lines[2] == "playing",
-                                  art: lines.count > 3 ? lines[3] : "")
-                if best == nil || track.playing { best = track }
+                                  art: lines.count > 4 ? lines[4] : "")
+                let playerVolume = lines.count > 3 ? Double(lines[3]) : nil
+                if best == nil || track.playing { best = track; level = playerVolume }
                 if track.playing { break }
             }
             DispatchQueue.main.async {
                 self.track = best
+                // Não puxar o controlo para trás enquanto está a ser arrastado.
+                if let level, Date().timeIntervalSince(self.volumeChanged) > 2 { self.volume = level }
                 self.musicError = problem
                 self.polling = false
             }
@@ -172,6 +179,26 @@ final class Model: ObservableObject {
         guard let player = track?.player, let id = Self.players.first(where: { $0.0 == player })?.1,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func setVolume(_ value: Double) {
+        volume = value
+        volumeChanged = Date()
+        sendVolume()
+    }
+
+    /// Envia um valor de cada vez, sempre o mais recente, para não acumular comandos ao arrastar.
+    private func sendVolume() {
+        guard !volumeSending, let player = track?.player, openPlayers().contains(player) else { return }
+        volumeSending = true
+        let sent = Int(volume.rounded())
+        queue.async {
+            _ = Self.script("tell application \"\(player)\" to set sound volume to \(sent)")
+            DispatchQueue.main.async {
+                self.volumeSending = false
+                if Int(self.volume.rounded()) != sent { self.sendVolume() }
+            }
+        }
     }
 
     func control(_ command: String) {
