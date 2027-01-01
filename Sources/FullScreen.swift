@@ -15,12 +15,12 @@ struct FullCoverView: View {
             let side = min(geo.size.height * 0.55, geo.size.width * 0.5)
             ZStack {
                 Color.black
-                if let art = model.artwork {
-                    Image(nsImage: art).resizable().scaledToFill()
+                if let soft = model.backdrop {
+                    Image(nsImage: soft).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 90, opaque: true).saturation(1.4)
+                        .clipped().saturation(1.4)
                         .overlay(Color.black.opacity(0.45))
-                        .id(ObjectIdentifier(art)).transition(.opacity)
+                        .id(ObjectIdentifier(soft)).transition(.opacity)
                 }
                 VStack(spacing: 22) {
                     ZStack {

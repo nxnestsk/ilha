@@ -84,3 +84,12 @@ func testColors() -> Bool {
     for (name, ok) in checks { print(ok ? "ok    " : "FALHA ", name) }
     return checks.allSatisfy { $0.1 }
 }
+
+/// Reduz a capa e desfoca-a uma única vez; ampliada, fica um fundo suave.
+func softened(_ image: NSImage) -> NSImage? {
+    guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    let input = CIImage(cgImage: cg)
+    let small = input.transformed(by: CGAffineTransform(scaleX: 96 / input.extent.width, y: 96 / input.extent.height))
+    let output = small.clampedToExtent().applyingGaussianBlur(sigma: 9).cropped(to: small.extent)
+    return CIContext().createCGImage(output, from: small.extent).map { NSImage(cgImage: $0, size: NSSize(width: 96, height: 96)) }
+}

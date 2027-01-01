@@ -99,32 +99,41 @@ struct Island: View {
         }
     }
 
+    var showsCard: Bool { model.expanded || model.snapping }
+
+    /// Largura da ilha fechada: o notch, mais as "asas" quando há algo a mostrar.
+    static func closedWidth(_ model: Model) -> CGFloat { model.notch.width + 14 + (model.active ? 88 : 0) }
+
+    var card: CGSize { model.snapping ? SnapMetrics.card : Self.cardSize(model.tab) }
+
     var body: some View {
         VStack(spacing: Self.gap) {
-            if model.snapping {
-                NotchShape().fill(Color.black)
-                    .frame(width: model.notch.width + 14, height: model.notch.height)
-                SnapPicker(target: model.snapTarget).background(glass)
-            } else if model.expanded {
-                // O notch fica preto e o cartão de vidro flutua por baixo.
-                NotchShape().fill(Color.black)
-                    .frame(width: model.notch.width + 14, height: model.notch.height)
-                open
-                    .frame(height: Self.cardSize(model.tab).height)
-                    .background(glass)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            } else {
-                closed
-                if let notice = model.notice {
-                    Label(notice.text, systemImage: notice.icon)
-                        .font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        .padding(.horizontal, 14).frame(height: 30)
-                        .background(Capsule().fill(Color.black.opacity(0.85)))
+            closed
+            if showsCard {
+                Group {
+                    if model.snapping { SnapPicker(target: model.snapTarget) } else { open }
                 }
+                .frame(width: card.width, height: card.height, alignment: .top)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .background(glass)
+                // Nasce do notch e volta para lá.
+                .transition(.scale(scale: 0.4, anchor: .top).combined(with: .opacity))
+            } else if let notice = model.notice {
+                HStack(spacing: 6) {
+                    if notice.icon == "headphones", model.artwork != nil { cover(size: 18, corner: 4) }
+                    else { Image(systemName: notice.icon) }
+                    Text(notice.text).lineLimit(1)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 14).frame(height: 30)
+                .background(Capsule().fill(Color.black.opacity(0.85)))
+                .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
             }
         }
         .animation(motion, value: model.expanded)
         .animation(motion, value: model.snapping)
+        .animation(motion, value: model.tab)
+        .animation(motion, value: model.active)
         .animation(motion, value: model.notice?.id)
         .animation(motion, value: model.artwork)
         .foregroundColor(.white)
@@ -132,7 +141,7 @@ struct Island: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    var motion: Animation? { reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82) }
+    var motion: Animation? { reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86) }
 
     /// Vidro translúcido, um toque da cor da capa e um rebordo de luz.
     var glass: some View {
@@ -146,9 +155,9 @@ struct Island: View {
             }
             // Garante contraste do texto, mesmo sobre janelas claras.
             shape.fill(Color.black.opacity(model.tab == .history || model.snapping ? 0.72 : 0.5))
-            if let art = model.artwork {
+            if let soft = model.backdrop {
                 Color.clear
-                    .overlay(Image(nsImage: art).resizable().scaledToFill().blur(radius: 50).saturation(1.6).opacity(model.tab == .music && !model.snapping ? 0.6 : 0.25))
+                    .overlay(Image(nsImage: soft).resizable().scaledToFill().saturation(1.6).opacity(model.tab == .music && !model.snapping ? 0.6 : 0.25))
                     .clipShape(shape)
             }
             shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08), .white.opacity(0.22)],
@@ -171,7 +180,13 @@ struct Island: View {
     var closed: some View {
         HStack(spacing: 0) {
             if model.focus.remaining > 0 {
-                Image(systemName: model.focus.session?.onBreak == true ? "cup.and.saucer.fill" : "headphones").foregroundColor(Style.accent)
+                if model.focus.session?.onBreak == true {
+                    Image(systemName: "cup.and.saucer.fill").foregroundColor(Style.accent)
+                } else if model.artwork != nil {
+                    cover(size: max(model.notch.height - 12, 16), corner: 5)
+                } else {
+                    Image(systemName: "headphones").foregroundColor(Style.accent)
+                }
                 Spacer()
                 Text(clock(model.focus.remaining)).monospacedDigit()
             } else if model.remaining > 0 {
@@ -186,7 +201,9 @@ struct Island: View {
         }
         .font(.system(size: 12, weight: .semibold))
         .padding(.horizontal, 17)
-        .frame(height: model.notch.height)
+        .opacity(showsCard ? 0 : 1)
+        .frame(width: showsCard ? model.notch.width + 14 : Self.closedWidth(model), height: model.notch.height)
+        .clipped()
         .background(NotchShape().fill(Color.black))
     }
 
@@ -205,11 +222,10 @@ struct Island: View {
                 case .history: HistoryView(history: .shared)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: Self.cardSize(model.tab).width - 36, height: Self.cardSize(model.tab).height - 62)
                 .id(model.tab)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
             }
-            .animation(motion, value: model.tab)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)

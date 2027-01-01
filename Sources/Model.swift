@@ -51,7 +51,14 @@ final class Model: ObservableObject {
             loadArtwork()
         }
     }
-    @Published var artwork: NSImage? { didSet { if let artwork { Theme.shared.use(artwork) } } }
+    @Published var artwork: NSImage? {
+        didSet {
+            backdrop = artwork.flatMap(softened)
+            if let artwork { Theme.shared.use(artwork) }
+        }
+    }
+    /// A capa já desfocada, para os fundos.
+    private(set) var backdrop: NSImage?
     private var artworkURL = ""
     @Published var musicError: String?
     /// Posição na faixa, em segundos, no momento da última leitura.

@@ -73,7 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.contentView = NSHostingView(rootView: Island(model: model))
+        let host = NSHostingView(rootView: Island(model: model))
+        host.sizingOptions = []   // a janela não muda de tamanho com o conteúdo
+        panel.contentView = host
+        panel.ignoresMouseEvents = true
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = menuBarIcon()
@@ -127,6 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in self?.update() }
         RunLoop.main.add(timer, forMode: .common)
+        // Reage logo ao rato, sem esperar pelo relógio.
+        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in self?.hover() }
+        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in self?.hover(); return event }
     }
 
     private func showDemo() {
@@ -163,6 +169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ticks % 200 == 0 { model.readBattery(); model.readCalendar() }
         if ticks % 6000 == 0 { model.readWeather() }
 
+        hover()
+    }
+
+    /// Abre e fecha a ilha conforme o rato. Corre no relógio e a cada movimento do rato.
+    func hover() {
         // Ao mudar de separador o cartão muda de tamanho: dá tempo para o rato o acompanhar.
         if model.tab != lastTab {
             if lastTab == .history { holdUntil = Date().addingTimeInterval(2) }
@@ -183,7 +194,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if open != model.expanded {
             model.expanded = open
             if !open && model.tab == .history { model.tab = .focus; lastTab = .focus }
-            if open { model.readBattery(); model.readMusic(); model.readCalendar() }
+            if open {
+                // As leituras esperam que a animação acabe, para não a engasgar.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    self?.model.readBattery(); self?.model.readMusic(); self?.model.readCalendar()
+                }
+            }
         }
         layout()
     }
@@ -198,18 +214,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             : model.expanded
             ? CGSize(width: Island.cardSize(model.tab).width,
                      height: model.notch.height + Island.gap + Island.cardSize(model.tab).height)
-            : CGSize(width: max(model.notch.width + 14 + (model.active ? 88 : 0), model.notice != nil ? 340 : 0), height: model.notch.height + (model.notice != nil ? Island.gap + 30 : 0))
-        let frame = NSRect(x: (s.frame.midX - size.width / 2).rounded(), y: s.frame.maxY - size.height,
-                           width: size.width, height: size.height)
-        guard frame != target else { return }
-        target = frame
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion ? 0 : 0.3
-            // Arranque rápido e travagem suave.
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-            panel.animator().setFrame(frame, display: true)
+            : CGSize(width: max(Island.closedWidth(model), model.notice != nil ? 340 : 0), height: model.notch.height + (model.notice != nil ? Island.gap + 30 : 0))
+        func top(_ size: CGSize) -> NSRect {
+            NSRect(x: (s.frame.midX - size.width / 2).rounded(), y: s.frame.maxY - size.height, width: size.width, height: size.height)
         }
+        target = top(size)
+        // No modo --demo a janela tem o tamanho exato, para as capturas.
+        let window = demoWindow != nil ? target : top(CGSize(width: 780, height: model.notch.height + Island.gap + 540))
+        if panel.frame != window { panel.setFrame(window, display: true) }
+        let outside = !target.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents != outside { panel.ignoresMouseEvents = outside }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
