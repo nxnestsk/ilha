@@ -370,6 +370,7 @@ struct Main {
         }
         if let i = args.firstIndex(of: "--widget-snapshot"), args.count > i + 1 { widgetSnapshot(args[i + 1]); return }
         if let i = args.firstIndex(of: "--cover-snapshot"), args.count > i + 1 { coverSnapshot(args[i + 1]); return }
+        if let i = args.firstIndex(of: "--shot"), args.count > i + 1 { runShot(args[i + 1]); return }
         if args.contains("--test-windows") { exit(testWindows() ? 0 : 1) }
         if args.contains("--test-colors") { exit(testColors() ? 0 : 1) }
         if args.contains("--test-snap") { exit(testSnap() ? 0 : 1) }

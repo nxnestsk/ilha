@@ -8,11 +8,11 @@
 
 O notch do Mac transformado num pequeno centro de atividades, com um modo **Foco** que escolhe a música para trabalhar ou estudar.
 
-<img src="assets/musica.png" alt="Separador da música" width="500">
+<img src="assets/musica.png" alt="Separador da música" width="660">
 
 Ao expandir, a capa ocupa o ecrã todo:
 
-<img src="assets/ecra-inteiro.png" alt="Capa do álbum em ecrã inteiro, com os controlos" width="740">
+<img src="assets/ecra-inteiro.png" alt="Capa do álbum em ecrã inteiro, com os controlos" width="660">
 
 ## Porque existe
 
@@ -22,7 +22,7 @@ Depois ganhou uma função que queria mesmo: quando me sento a **trabalhar ou es
 
 ## Foco
 
-<img src="assets/foco.png" alt="Lista de álbuns no Foco" width="500">
+<img src="assets/foco.png" alt="Lista de álbuns no Foco" width="660">
 
 - Por omissão, o foco dura o **álbum** que está a tocar (a pausa no Spotify não conta) e recomeça com o álbum seguinte. A duração é lida da página de incorporação do álbum no Spotify.
 - Blocos de **25 + 5** ou **50 + 10** minutos, ou sem limite: a música pára na pausa e volta sozinha. **Terminar** acaba a sessão.
@@ -36,7 +36,7 @@ Não precisa de conta de programador, chaves nem palavras-passe.
 
 ## Histórico
 
-<img src="assets/historico.png" alt="Histórico com calendário e álbuns mais ouvidos" width="740">
+<img src="assets/historico.png" alt="Histórico com calendário e álbuns mais ouvidos" width="660">
 
 Horas de foco por dia e por mês, meta semanal, calendário com as capas de cada dia, os mais ouvidos, linha do tempo, filtros e pesquisa. Regista o tempo das sessões de foco e os álbuns postos a tocar pelo Foco.
 
@@ -116,6 +116,7 @@ Sources/Widget.swift     widget na secretária
 Sources/FullScreen.swift capa em ecrã inteiro e controlos partilhados
 Sources/Theme.swift      cor tirada da capa
 Sources/Covers.swift     capas guardadas no Mac
+Sources/Shot.swift       capturas do README, com dados de exemplo
 build.sh                 compila e cria Ilha.app
 ```
 

@@ -397,10 +397,18 @@ func demoHistory() {
     let tones = [tone(0.36, 0.42, 0.48), tone(0.55, 0.50, 0.43), tone(0.40, 0.46, 0.41), tone(0.48, 0.41, 0.43), tone(0.32, 0.32, 0.35)]
     var covers = tones.enumerated().map { n, color -> String in
         let image = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { rect in
-            color.setFill()
-            rect.fill()
-            NSColor.white.withAlphaComponent(0.35).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 40 + n * 12, y: 50, width: 90, height: 90)).fill()
+            let dark = color.shadow(withLevel: 0.55)!, light = color.highlight(withLevel: 0.45)!
+            NSGradient(colors: [dark, color, light])!.draw(in: rect, angle: CGFloat(35 + n * 55))
+            // Um sol e um horizonte, em posições diferentes em cada capa.
+            NSColor.white.withAlphaComponent(0.75).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 35 + n * 20, y: 95, width: 55, height: 55)).fill()
+            dark.withAlphaComponent(0.85).setFill()
+            let hill = NSBezierPath()
+            hill.move(to: NSPoint(x: 0, y: 0))
+            hill.line(to: NSPoint(x: 0, y: 55 + n * 6))
+            hill.curve(to: NSPoint(x: 200, y: 75 - n * 7), controlPoint1: NSPoint(x: 60, y: 120 - n * 12), controlPoint2: NSPoint(x: 130, y: 20 + n * 14))
+            hill.line(to: NSPoint(x: 200, y: 0))
+            hill.fill()
             return true
         }
         // Ficheiros temporários, fora da pasta do projeto.
@@ -408,7 +416,7 @@ func demoHistory() {
         try! NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: url)
         return url.absoluteString
     }
-    var titles = (1...5).map { "Álbum de exemplo \($0)" }
+    var titles = ["Maré Baixa", "Luz de Tarde", "Janela Aberta", "Noite Serena", "Café Lento"]   // inventados
     if let cover = demoSong.cover {
         covers[0] = URL(fileURLWithPath: cover).absoluteString
         titles[0] = demoSong.title
