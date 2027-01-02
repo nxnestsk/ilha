@@ -33,6 +33,11 @@ struct Session {
 
     mutating func listen(_ seconds: Double) { listened += seconds }
 
+    /// Música em pausa: empurra o fim do bloco, para a contagem ficar parada.
+    mutating func hold(_ seconds: Double) {
+        if minutes > 0 && !onBreak { phaseStart += seconds }
+    }
+
     mutating func newAlbum(length: Int) {
         albumLength = length
         listened = 0
@@ -79,6 +84,12 @@ func testSession() -> Bool {
     checks.append(("escolher álbum na pausa retoma o foco", !long.onBreak && long.remaining(at: at(3100)) == 3000))
     var open = Session(minutes: 0, started: at(0))
     checks.append(("sem limite não tem pausas", open.advance(at: at(99999)) == .none && open.remaining(at: at(5)) == nil))
+    var held = Session(minutes: 25, started: at(0))
+    held.hold(300)
+    checks.append(("em pausa a contagem fica parada", held.remaining(at: at(900)) == 900 && held.advance(at: at(1500)) == .none))
+    checks.append(("depois da pausa o bloco acaba mais tarde", held.advance(at: at(1800)) == .breakStarted))
+    held.hold(100)
+    checks.append(("a pausa entre blocos não é empurrada", held.remaining(at: at(1800)) == 300))
     var record = Session(minutes: Session.album, started: at(0))
     checks.append(("álbum sem duração conhecida não conta para baixo", record.remaining(at: at(0)) == nil))
     record.newAlbum(length: 2400)

@@ -59,7 +59,7 @@ final class Focus: ObservableObject {
     @Published var minutes = UserDefaults.standard.object(forKey: "focusLength") as? Int ?? Session.album {
         didSet { UserDefaults.standard.set(minutes, forKey: "focusLength") }
     }
-    /// Falso quando o Spotify está em pausa: nesse caso o álbum não avança.
+    /// Falso quando o Spotify está em pausa: nesse caso o foco não avança.
     private var playing = true
     private var wantsSession = false
     private var lastTick = Date()
@@ -154,14 +154,17 @@ final class Focus: ObservableObject {
     func tick() {
         let now = Date()
         // Intervalos grandes (Mac a dormir) não contam como foco.
-        let elapsed = min(now.timeIntervalSince(lastTick), 5)
+        let gap = max(0, now.timeIntervalSince(lastTick))
+        let elapsed = min(gap, 5)
         lastTick = now
         guard var current = session else { return }
         let albumMode = current.minutes == Session.album
-        if !current.onBreak && (!albumMode || playing) {
+        if !current.onBreak && (current.minutes == 0 || playing) {
             FocusLog.shared.add(max(0, elapsed), mood: playingMood.rawValue)
             if albumMode && current.albumLength > 0 { current.listen(max(0, elapsed)) }
         }
+        // O intervalo inteiro: dormir em pausa também não gasta o bloco.
+        if !playing { current.hold(gap) }
         let change = current.advance(at: now)
         session = current
         remaining = current.remaining(at: now) ?? 0

@@ -30,6 +30,7 @@ Com o som a sair por fones Bluetooth que informem a bateria, a Ilha mostra-a no 
 
 - Por omissão, o foco dura o **álbum** que está a tocar (a pausa no Spotify não conta) e recomeça com o álbum seguinte. A duração é lida da página de incorporação do álbum no Spotify.
 - Blocos de **25 + 5** ou **50 + 10** minutos, ou sem limite: a música pára na pausa e volta sozinha. **Terminar** acaba a sessão.
+- Nos blocos, se puseres o Spotify em pausa durante o foco, a contagem também pára.
 - Atalho **⌃⌥F** para começar com um álbum ao acaso, ou para terminar.
 - Duas listas, **Trabalhar** e **Estudar**, com os álbuns que tu escolhes.
 - Junta um álbum copiando o link no Spotify e carregando em **Colar álbum**.
