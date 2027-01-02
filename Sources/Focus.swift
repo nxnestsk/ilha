@@ -26,6 +26,22 @@ func albumInfo(_ id: String, done: @escaping (Album?) -> Void) {
     }.resume()
 }
 
+/// Soma a duração das faixas que vêm na página de incorporação do álbum.
+func albumSeconds(inPage html: String) -> Int? {
+    guard let start = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"),
+          let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex),
+          let json = try? JSONSerialization.jsonObject(with: Data(html[start.upperBound..<end.lowerBound].utf8)) else { return nil }
+    func tracks(_ value: Any) -> [[String: Any]]? {
+        if let object = value as? [String: Any] {
+            if let list = object["trackList"] as? [[String: Any]] { return list }
+            return object.values.lazy.compactMap(tracks).first
+        }
+        return (value as? [Any])?.lazy.compactMap(tracks).first
+    }
+    let total = (tracks(json) ?? []).reduce(0.0) { $0 + (($1["duration"] as? NSNumber)?.doubleValue ?? 0) }
+    return total > 0 ? Int(total / 1000) : nil
+}
+
 extension Notification.Name { static let showHistory = Notification.Name("ilha.showHistory")
     static let focusPhase = Notification.Name("ilha.focusPhase") }
 
@@ -39,10 +55,12 @@ final class Focus: ObservableObject {
     @Published var message: String?
     @Published var session: Session?
     @Published var remaining = 0
-    /// Duração escolhida, em minutos (0 = sem limite).
-    @Published var minutes = UserDefaults.standard.object(forKey: "sessionMinutes") as? Int ?? 25 {
-        didSet { UserDefaults.standard.set(minutes, forKey: "sessionMinutes") }
+    /// Duração escolhida, em minutos (0 = sem limite, -1 = a do álbum).
+    @Published var minutes = UserDefaults.standard.object(forKey: "focusLength") as? Int ?? Session.album {
+        didSet { UserDefaults.standard.set(minutes, forKey: "focusLength") }
     }
+    /// Falso quando o Spotify está em pausa: nesse caso o álbum não avança.
+    private var playing = true
     private var wantsSession = false
     private var lastTick = Date()
     /// Existe enquanto a Ilha acompanha um álbum para passar ao seguinte.
@@ -127,6 +145,8 @@ final class Focus: ObservableObject {
     private func begin(_ album: Album) {
         chosen = album
         watch = nil
+        playing = true
+        session?.newAlbum(length: 0)
         play(album, list: mood.rawValue)
     }
 
@@ -137,10 +157,19 @@ final class Focus: ObservableObject {
         let elapsed = min(now.timeIntervalSince(lastTick), 5)
         lastTick = now
         guard var current = session else { return }
-        if !current.onBreak { FocusLog.shared.add(max(0, elapsed), mood: playingMood.rawValue) }
+        let albumMode = current.minutes == Session.album
+        if !current.onBreak && (!albumMode || playing) {
+            FocusLog.shared.add(max(0, elapsed), mood: playingMood.rawValue)
+            if albumMode && current.albumLength > 0 { current.listen(max(0, elapsed)) }
+        }
         let change = current.advance(at: now)
         session = current
         remaining = current.remaining(at: now) ?? 0
+        // Mudaste de música e o tempo do álbum acabou: fecha a sessão sem parar o que estás a ouvir.
+        if albumMode && watch == nil && current.remaining(at: now) == 0 {
+            endSession(pause: false)
+            return announce("Álbum terminado", icon: "checkmark.circle.fill")
+        }
         switch change {
         case .none: break
         case .breakStarted:
@@ -170,7 +199,7 @@ final class Focus: ObservableObject {
     }
 
     /// Termina a sessão: pausa o Spotify e deixa de passar ao álbum seguinte.
-    func endSession() {
+    func endSession(pause: Bool = true) {
         session = nil
         remaining = 0
         watch = nil
@@ -178,7 +207,7 @@ final class Focus: ObservableObject {
         wantsSession = false
         startedAt = Date()   // ignora leituras que ainda estejam a caminho
         FocusLog.shared.save()
-        spotify("pause")
+        if pause { spotify("pause") }
     }
 
     /// Atalho de teclado: começa uma sessão ao acaso, ou termina a que está a decorrer.
@@ -209,13 +238,38 @@ final class Focus: ObservableObject {
             DispatchQueue.main.async {
                 self.reading = false
                 guard now.ok, started == self.startedAt, var watch = self.watch else { return }
+                self.playing = now.reading?.playing ?? false
                 switch watch.observe(now.reading) {
                 case .continuing: self.watch = watch
                 case .finished: self.start()
-                case .abandoned: self.watch = nil
+                case .abandoned: self.watch = nil; self.playing = true
                 }
             }
         }
+    }
+
+    /// Duração do álbum: guardada no Mac, ou lida da página de incorporação do Spotify.
+    private func readLength(of id: String) {
+        var known = UserDefaults.standard.dictionary(forKey: "albumSeconds") as? [String: Int] ?? [:]
+        func use(_ seconds: Int) {
+            guard chosen?.id == id, session != nil else { return }
+            session?.albumLength = seconds
+            remaining = session?.remaining(at: Date()) ?? 0
+        }
+        if let seconds = known[id] { return use(seconds) }
+        guard let url = URL(string: "https://open.spotify.com/embed/album/\(id)") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            let seconds = data.flatMap { albumSeconds(inPage: String(decoding: $0, as: UTF8.self)) }
+            DispatchQueue.main.async {
+                guard let seconds else {
+                    if self.chosen?.id == id { self.message = "Não consegui ler a duração do álbum." }
+                    return
+                }
+                known[id] = seconds
+                UserDefaults.standard.set(known, forKey: "albumSeconds")
+                use(seconds)
+            }
+        }.resume()
     }
 
     private func play(_ album: Album, list name: String) {
@@ -245,6 +299,7 @@ final class Focus: ObservableObject {
                         self.session = Session(minutes: self.minutes, started: Date())
                         self.remaining = self.session?.remaining(at: Date()) ?? 0
                     }
+                    if self.session?.minutes == Session.album { self.readLength(of: id) }
                 }
             }
         }
@@ -291,17 +346,17 @@ struct FocusView: View {
         HStack(spacing: 4) {
             if let session = focus.session {
                 Image(systemName: session.onBreak ? "cup.and.saucer.fill" : "timer").foregroundColor(Style.accent)
-                if session.minutes > 0 { Text(clock(focus.remaining)).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit() }
-                else { Text("Sem limite").font(.system(size: 12, weight: .semibold)) }
-                Text(session.onBreak ? "Pausa" : session.minutes > 0 ? "Foco · bloco \(session.round)" : "Sessão a decorrer").font(.system(size: 11)).foregroundColor(Style.secondary).padding(.leading, 4)
+                if session.minutes > 0 || session.albumLength > 0 { Text(clock(focus.remaining)).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit() }
+                else { Text(session.minutes == Session.album ? "Álbum" : "Sem limite").font(.system(size: 12, weight: .semibold)) }
+                Text(session.onBreak ? "Pausa" : session.minutes > 0 ? "Foco · bloco \(session.round)" : session.albumLength > 0 ? "Foco · até o álbum acabar" : "Sessão a decorrer").font(.system(size: 11)).foregroundColor(Style.secondary).padding(.leading, 4)
                 Spacer()
                 button("Terminar") { focus.endSession() }
             } else {
-                Text("Foco + pausa · ⌃⌥F").font(.system(size: 11)).foregroundColor(Style.secondary)
+                Text("Duração · ⌃⌥F").font(.system(size: 11)).foregroundColor(Style.secondary)
                 Spacer()
-                ForEach([25, 50, 0], id: \.self) { m in
+                ForEach([Session.album, 25, 50, 0], id: \.self) { m in
                     Button { focus.minutes = m } label: {
-                        Text(m == 0 ? "Sem limite" : m == 25 ? "25 + 5" : "50 + 10").font(.system(size: 11, weight: .medium))
+                        Text(m == Session.album ? "Álbum" : m == 0 ? "Sem limite" : m == 25 ? "25 + 5" : "50 + 10").font(.system(size: 11, weight: .medium))
                             .foregroundColor(focus.minutes == m ? Style.accent : .white)
                             .padding(.horizontal, 10).padding(.vertical, 4)
                     }

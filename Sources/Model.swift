@@ -195,12 +195,10 @@ final class Model: ObservableObject {
         let address = track?.art ?? ""
         guard address != artworkURL else { return }
         artworkURL = address
-        artwork = nil
-        guard let url = URL(string: address), url.scheme == "https" else { return }
-        URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data, let image = NSImage(data: data) else { return }
-            DispatchQueue.main.async { if self.artworkURL == address { self.artwork = image } }
-        }.resume()
+        guard !address.isEmpty else { artwork = nil; return }
+        Covers.shared.load(address) { [weak self] image in
+            if self?.artworkURL == address { self?.artwork = image }
+        }
     }
 
     /// Traz para a frente a app que está a tocar.

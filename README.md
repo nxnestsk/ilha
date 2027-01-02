@@ -24,6 +24,7 @@ Depois ganhou uma função que queria mesmo: quando me sento a **trabalhar ou es
 
 <img src="assets/foco.png" alt="Lista de álbuns no Foco" width="500">
 
+- Por omissão, o foco dura o **álbum** que está a tocar (a pausa no Spotify não conta) e recomeça com o álbum seguinte. A duração é lida da página de incorporação do álbum no Spotify.
 - Blocos de **25 + 5** ou **50 + 10** minutos, ou sem limite: a música pára na pausa e volta sozinha. **Terminar** acaba a sessão.
 - Atalho **⌃⌥F** para começar com um álbum ao acaso, ou para terminar.
 - Duas listas, **Trabalhar** e **Estudar**, com os álbuns que tu escolhes.
@@ -114,6 +115,7 @@ Sources/Snap.swift       divisão do ecrã por arrastamento
 Sources/Widget.swift     widget na secretária
 Sources/FullScreen.swift capa em ecrã inteiro e controlos partilhados
 Sources/Theme.swift      cor tirada da capa
+Sources/Covers.swift     capas guardadas no Mac
 build.sh                 compila e cria Ilha.app
 ```
 

@@ -1,11 +1,15 @@
 import Foundation
 
 /// Uma sessão de trabalho ou estudo: blocos de foco separados por pausas.
-/// Com 0 minutos não tem limite nem pausas.
+/// Com 0 minutos não tem limite nem pausas. Com `Session.album`, dura o álbum que está a tocar.
 struct Session {
     enum Change { case none, breakStarted, focusStarted, expired }
 
+    static let album = -1
     let minutes: Int
+    /// Duração do álbum em segundos (0 enquanto não se sabe) e o que já se ouviu dele.
+    var albumLength = 0
+    private(set) var listened = 0.0
     private(set) var onBreak = false
     private(set) var phaseStart: Date
     private(set) var round = 1
@@ -22,7 +26,17 @@ struct Session {
     }
 
     /// Segundos que faltam nesta fase; nil quando não há limite.
-    func remaining(at now: Date) -> Int? { phaseEnd.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) } }
+    func remaining(at now: Date) -> Int? {
+        if minutes == Session.album { return albumLength > 0 ? max(0, Int((Double(albumLength) - listened).rounded(.up))) : nil }
+        return phaseEnd.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) }
+    }
+
+    mutating func listen(_ seconds: Double) { listened += seconds }
+
+    mutating func newAlbum(length: Int) {
+        albumLength = length
+        listened = 0
+    }
 
     mutating func advance(at now: Date) -> Change {
         guard let end = phaseEnd, now >= end else { return .none }
@@ -65,6 +79,15 @@ func testSession() -> Bool {
     checks.append(("escolher álbum na pausa retoma o foco", !long.onBreak && long.remaining(at: at(3100)) == 3000))
     var open = Session(minutes: 0, started: at(0))
     checks.append(("sem limite não tem pausas", open.advance(at: at(99999)) == .none && open.remaining(at: at(5)) == nil))
+    var record = Session(minutes: Session.album, started: at(0))
+    checks.append(("álbum sem duração conhecida não conta para baixo", record.remaining(at: at(0)) == nil))
+    record.newAlbum(length: 2400)
+    record.listen(600)
+    checks.append(("dura o álbum e só desconta o que se ouviu", record.remaining(at: at(9999)) == 1800 && record.advance(at: at(9999)) == .none))
+    record.newAlbum(length: 3000)
+    checks.append(("álbum seguinte recomeça a contagem", record.remaining(at: at(0)) == 3000))
+    let page = #"<script id="__NEXT_DATA__" type="application/json">{"a":{"trackList":[{"duration":61000},{"duration":59500}]}}</script>"#
+    checks.append(("lê a duração da página do álbum", albumSeconds(inPage: page) == 120 && albumSeconds(inPage: "<html></html>") == nil))
     checks.append(("formato das horas", duration(5400) == "1 h 30" && duration(1500) == "25 min" && duration(7200) == "2 h"))
     for (name, ok) in checks { print(ok ? "ok    " : "FALHA ", name) }
     return checks.allSatisfy { $0.1 }

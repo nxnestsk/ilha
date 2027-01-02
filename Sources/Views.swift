@@ -184,6 +184,9 @@ struct Island: View {
                     Image(systemName: "cup.and.saucer.fill").foregroundColor(Style.accent)
                 } else if model.artwork != nil {
                     cover(size: max(model.notch.height - 12, 16), corner: 5)
+                } else if let album = model.focus.chosen, !album.cover.isEmpty {
+                    let side = max(model.notch.height - 12, 16)
+                    Cover(url: album.cover).frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: 5))
                 } else {
                     Image(systemName: "headphones").foregroundColor(Style.accent)
                 }

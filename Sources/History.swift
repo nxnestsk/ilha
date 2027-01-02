@@ -105,8 +105,11 @@ final class History: ObservableObject {
 
 struct Cover: View {
     let url: String
+    @ObservedObject var covers = Covers.shared
     var body: some View {
-        AsyncImage(url: URL(string: url)) { $0.resizable().scaledToFill() } placeholder: {
+        if let image = covers.image(url) {
+            Image(nsImage: image).resizable().scaledToFill()
+        } else {
             ZStack { Color.gray.opacity(0.25); Image(systemName: "opticaldisc").foregroundColor(.secondary) }
         }
     }

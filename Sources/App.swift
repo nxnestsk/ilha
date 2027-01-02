@@ -119,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         layout()
         panel.orderFrontRegardless()
         if demo { return }
+        let saved = model.focus.albums.values.flatMap { $0.map(\.cover) } + History.shared.entries.map(\.cover)
+        Set(saved).forEach { _ = Covers.shared.image($0) }
         model.readMusic()
         model.readCalendar()
         model.readWeather()
