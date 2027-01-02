@@ -28,6 +28,7 @@ func runShot(_ name: String) {
     let model = Model()
     model.frozen = true
     model.expanded = true
+    model.headphones = 80
     model.tab = Tab.allCases.first { "\($0)" == name } ?? .music
     model.track = Track(player: "Spotify", title: demoSong.title, artist: demoSong.artist, playing: true)
     model.artwork = sampleArtwork()

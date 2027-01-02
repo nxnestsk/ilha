@@ -76,6 +76,8 @@ final class Model: ObservableObject {
     @Published var total = 0
     @Published var battery: Int?
     @Published var charging = false
+    /// Bateria dos fones Bluetooth em uso.
+    @Published var headphones: Int?
     @Published var now = Date()
     var notch = CGSize(width: 190, height: 32)
 
@@ -122,6 +124,13 @@ final class Model: ObservableObject {
                   let max = d[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
             battery = current * 100 / max
             charging = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
+        }
+    }
+
+    func readHeadphones() {
+        DispatchQueue.global(qos: .utility).async {
+            let level = headphonesBattery()
+            DispatchQueue.main.async { if self.headphones != level { self.headphones = level } }
         }
     }
 

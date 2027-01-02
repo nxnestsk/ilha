@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let saved = model.focus.albums.values.flatMap { $0.map(\.cover) } + History.shared.entries.map(\.cover)
         Set(saved).forEach { _ = Covers.shared.image($0) }
         model.readMusic()
+        model.readHeadphones()
         model.readCalendar()
         model.readWeather()
         widget.apply()
@@ -168,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ticks += 1
         if ticks % 4 == 0 { model.tick() }
         if ticks % 14 == 0 { model.readMusic(); model.focus.check() }
+        if ticks % 70 == 0 { model.readHeadphones() }   // cerca de 10 s
         if ticks % 200 == 0 { model.readBattery(); model.readCalendar() }
         if ticks % 6000 == 0 { model.readWeather() }
 
@@ -199,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if open {
                 // As leituras esperam que a animação acabe, para não a engasgar.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    self?.model.readBattery(); self?.model.readMusic(); self?.model.readCalendar()
+                    self?.model.readBattery(); self?.model.readHeadphones(); self?.model.readMusic(); self?.model.readCalendar()
                 }
             }
         }
@@ -371,6 +373,7 @@ struct Main {
         if let i = args.firstIndex(of: "--widget-snapshot"), args.count > i + 1 { widgetSnapshot(args[i + 1]); return }
         if let i = args.firstIndex(of: "--cover-snapshot"), args.count > i + 1 { coverSnapshot(args[i + 1]); return }
         if let i = args.firstIndex(of: "--shot"), args.count > i + 1 { runShot(args[i + 1]); return }
+        if args.contains("--test-headphones") { exit(testHeadphones() ? 0 : 1) }
         if args.contains("--test-windows") { exit(testWindows() ? 0 : 1) }
         if args.contains("--test-colors") { exit(testColors() ? 0 : 1) }
         if args.contains("--test-snap") { exit(testSnap() ? 0 : 1) }

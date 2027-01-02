@@ -20,6 +20,10 @@ Começou como uma alternativa pessoal a apps de notch como a Sapphire: algo que 
 
 Depois ganhou uma função que queria mesmo: quando me sento a **trabalhar ou estudar**, carrego num botão e começa a tocar um álbum do meu gosto, sem perder tempo a escolher. Os álbuns já ouvidos ficam marcados, e um **histórico** mostra o que ouvi em cada dia.
 
+## Bateria dos fones
+
+Com o som a sair por fones Bluetooth que informem a bateria, a Ilha mostra-a no topo, junto à hora. Com várias peças, vale a mais fraca.
+
 ## Foco
 
 <img src="assets/foco.png" alt="Lista de álbuns no Foco" width="660">
@@ -117,6 +121,7 @@ Sources/FullScreen.swift capa em ecrã inteiro e controlos partilhados
 Sources/Theme.swift      cor tirada da capa
 Sources/Covers.swift     capas guardadas no Mac
 Sources/Shot.swift       capturas do README, com dados de exemplo
+Sources/Headphones.swift bateria dos fones
 build.sh                 compila e cria Ilha.app
 ```
 

@@ -257,6 +257,17 @@ struct Island: View {
             .buttonStyle(SoftButton(selected: model.awake))
             .help("Manter acordado")
             .accessibilityLabel("Manter acordado")
+            if let level = model.headphones {
+                HStack(spacing: 3) {
+                    Image(systemName: "headphones")
+                    Text("\(level)%")
+                }
+                .foregroundColor(level <= 20 ? .red : Style.secondary)
+                .padding(.trailing, 4)
+                .help("Bateria dos fones")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Bateria dos fones \(level)%")
+            }
             Text(model.now, format: .dateTime.hour().minute())
             if let b = model.battery {
                 Text("·").foregroundColor(Style.secondary)
