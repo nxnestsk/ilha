@@ -103,6 +103,7 @@ final class WidgetController {
         p.isOpaque = false
         p.hasShadow = true
         p.hidesOnDeactivate = false
+        p.canHide = false
         p.contentView = Host(rootView: WidgetView(model: model))
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: .main) { [weak p] _ in
             if let o = p?.frame.origin { UserDefaults.standard.set([Double(o.x), Double(o.y)], forKey: "widgetOrigin") }

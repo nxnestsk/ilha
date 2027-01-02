@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
+        panel.canHide = false   // esconder as apps (⌘H, ambiente de trabalho) não leva a ilha
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let host = NSHostingView(rootView: Island(model: model))
         host.sizingOptions = []   // a janela não muda de tamanho com o conteúdo
